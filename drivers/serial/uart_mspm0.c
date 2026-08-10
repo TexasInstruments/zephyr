@@ -6,12 +6,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-#define DT_DRV_COMPAT ti_mspm0_uart
-
 /*
  * AM13E's UNICOMMUART_REGS has no leading GPRCM block; every functional
  * register (CLKDIV, CLKSEL, CTL0, ...) sits 0x1000 lower than the same
- * register on mspm0/mspm33c. is-unicomm-uart already forces skip_power_on,
+ * register on mspm0/mspm33c. ti,unicomm-uart already forces skip_power_on,
  * so the GPRCM fields this shift underflows past are never dereferenced.
  */
 #if defined(CONFIG_SOC_SERIES_AM13E)
@@ -144,8 +142,8 @@
 #define UART_IFLS_TXIFLSEL_LVL_1_ENTRY         FIELD_PREP(UART_IFLS_TXIFLSEL_MASK, 7)
 #define UART_IFLS_UNICOMM_TXIFLSEL_LVL_1_ENTRY FIELD_PREP(UART_IFLS_TXIFLSEL_MASK, 4)
 
-#define UART_IFLS_RXIFLSEL_LVL_1_ENTRY         UART_IFLS_TXIFLSEL_LVL_1_ENTRY
-#define UART_IFLS_UNICOMM_RXIFLSEL_LVL_1_ENTRY UART_IFLS_UNICOMM_TXIFLSEL_LVL_1_ENTRY
+#define UART_IFLS_RXIFLSEL_LVL_1_ENTRY         FIELD_PREP(UART_IFLS_RXIFLSEL_MASK, 7)
+#define UART_IFLS_UNICOMM_RXIFLSEL_LVL_1_ENTRY FIELD_PREP(UART_IFLS_RXIFLSEL_MASK, 4)
 
 #define UART_MSPM0_RX_FIFO_DEPTH 4U
 
@@ -1033,73 +1031,66 @@ static DEVICE_API(uart, uart_mspm0_driver_api) = {
 };
 
 #ifdef CONFIG_UART_INTERRUPT_DRIVEN
-#define MSP_UART_IRQ_DEFINE(inst)                                                                  \
-	static void uart_mspm0_##inst##_irq_register(const struct device *dev)                     \
+#define MSP_UART_IRQ_DEFINE(node_id)                                                               \
+	static void uart_mspm0_##node_id##_irq_register(const struct device *dev)                  \
 	{                                                                                          \
-		IRQ_CONNECT(DT_INST_IRQN(inst), DT_INST_IRQ(inst, priority), uart_mspm0_isr,       \
-			    DEVICE_DT_INST_GET(inst), 0);                                          \
-		irq_enable(DT_INST_IRQN(inst));                                                    \
+		IRQ_CONNECT(DT_IRQN(node_id), DT_IRQ(node_id, priority), uart_mspm0_isr,           \
+			    DEVICE_DT_GET(node_id), 0);                                            \
+		irq_enable(DT_IRQN(node_id));                                                      \
 	}
 #else
-#define MSP_UART_IRQ_DEFINE(inst)
+#define MSP_UART_IRQ_DEFINE(node_id)
 #endif /* CONFIG_UART_INTERRUPT_DRIVEN */
 
-#define MSPM0_CLK_DIV_REG(n) (DT_INST_PROP(n, clk_div) - 1)
+#define MSPM0_CLK_DIV_REG(node_id) (DT_PROP(node_id, clk_div) - 1)
 
-/* clang-format off */
-#define MSPM0_UART_INIT_FN(index)								\
-												\
-	PINCTRL_DT_INST_DEFINE(index);                                                          \
-												\
-	static const struct mspm0_sys_clock mspm0_uart_sys_clock##index =                       \
-		MSPM0_CLOCK_SUBSYS_FN(index);                                                   \
-												\
-	MSP_UART_IRQ_DEFINE(index);                                                             \
-												\
-	static const struct uart_mspm0_config uart_mspm0_cfg_##index = {			\
-		.regs = (mspm0_uart_regs *)(DT_INST_REG_ADDR(index) - MSPM0_UART_REGS_OFFSET),  \
-		.pinctrl = PINCTRL_DT_INST_DEV_CONFIG_GET(index),                               \
-		.clock_subsys = &mspm0_uart_sys_clock##index,                                   \
-		.clk_sel = MSPM0_CLOCK_PERIPH_REG_MASK(DT_INST_CLOCKS_CELL(index, clk)),        \
-		.clk_div = MSPM0_CLK_DIV_REG(index),                                            \
-		.stat_txff_mask = COND_CODE_1(DT_INST_PROP(index, is_unicomm_uart),		\
-				(UART_STAT_UNICOMM_TXFF_MASK),					\
-				(UART_STAT_TXFF_MASK)),						\
-		.stat_txfe_mask = COND_CODE_1(DT_INST_PROP(index, is_unicomm_uart),		\
-				(UART_STAT_UNICOMM_TXFE_MASK),					\
-				(UART_STAT_TXFE_MASK)),						\
-		.skip_power_on = COND_CODE_1(DT_INST_PROP(index, is_unicomm_uart),		\
-				(true),								\
-				(false)),							\
-		IF_ENABLED(									\
-		  CONFIG_UART_INTERRUPT_DRIVEN,							\
-		  (.rx_fifo_threshold = DT_INST_PROP(index, rx_fifo_threshold),))		\
-				 IF_ENABLED(							\
-			  CONFIG_UART_INTERRUPT_DRIVEN,						\
-				(.tx_fifo_threshold = DT_INST_PROP(index, tx_fifo_threshold),))	\
-						  IF_ENABLED(					\
-				  CONFIG_UART_INTERRUPT_DRIVEN,					\
-				  (.irq_config_func = uart_mspm0_##index##_irq_register,))};	\
-												\
-	static struct uart_mspm0_data uart_mspm0_data_##index = {                               \
-		.current_speed = DT_INST_PROP(index, current_speed),                            \
+/* Instantiated per node (not per instance) so that both compatibles share one macro */
+#define MSPM0_UART_INIT_FN(node_id, is_unicomm)                                                 \
+                                                                                                \
+	PINCTRL_DT_DEFINE(node_id);                                                             \
+                                                                                                \
+	static const struct mspm0_sys_clock mspm0_uart_sys_clock_##node_id = {                  \
+		.clk = DT_CLOCKS_CELL(node_id, clk)};                                           \
+                                                                                                \
+	MSP_UART_IRQ_DEFINE(node_id);                                                           \
+                                                                                                \
+	static const struct uart_mspm0_config uart_mspm0_cfg_##node_id = {                      \
+		.regs = (mspm0_uart_regs *)(DT_REG_ADDR(node_id) - MSPM0_UART_REGS_OFFSET),     \
+		.pinctrl = PINCTRL_DT_DEV_CONFIG_GET(node_id),                                  \
+		.clock_subsys = &mspm0_uart_sys_clock_##node_id,                                \
+		.clk_sel = MSPM0_CLOCK_PERIPH_REG_MASK(DT_CLOCKS_CELL(node_id, clk)),           \
+		.clk_div = MSPM0_CLK_DIV_REG(node_id),                                          \
+		.stat_txff_mask = (is_unicomm) ? UART_STAT_UNICOMM_TXFF_MASK                    \
+					       : UART_STAT_TXFF_MASK,                           \
+		.stat_txfe_mask = (is_unicomm) ? UART_STAT_UNICOMM_TXFE_MASK                    \
+					       : UART_STAT_TXFE_MASK,                           \
+		.skip_power_on = (is_unicomm),                                                  \
+		IF_ENABLED(CONFIG_UART_INTERRUPT_DRIVEN,                                        \
+			   (.irq_config_func = uart_mspm0_##node_id##_irq_register,))           \
+		IF_ENABLED(CONFIG_UART_INTERRUPT_DRIVEN,                                        \
+			   (.rx_fifo_threshold = DT_PROP(node_id, rx_fifo_threshold),))         \
+		IF_ENABLED(CONFIG_UART_INTERRUPT_DRIVEN,                                        \
+			   (.tx_fifo_threshold = DT_PROP(node_id, tx_fifo_threshold),))         \
+		};                                                                              \
+                                                                                                \
+	static struct uart_mspm0_data uart_mspm0_data_##node_id = {                             \
+		.current_speed = DT_PROP(node_id, current_speed),                               \
 		.uart_config = {                                                                \
 				.parity = 0,                                                    \
 				.word_length = UART_LCRH_WLEN_DATABIT8,                         \
 				.stop_bits = UART_LCRH_STP2_DISABLE,                            \
-				.flow_control = (DT_INST_PROP(index, hw_flow_control)		\
+				.flow_control = (DT_PROP(node_id, hw_flow_control)              \
 							? (UART_CTL0_RTSEN_ENABLE |             \
 							   UART_CTL0_CTSEN_ENABLE)              \
 							: (UART_CTL0_RTSEN_DISABLE |            \
 							   UART_CTL0_CTSEN_DISABLE)),           \
 			},                                                                      \
 	};                                                                                      \
-												\
-	PM_DEVICE_DT_INST_DEFINE(index, uart_mspm_pm_action);					\
-	DEVICE_DT_INST_DEFINE(index, &uart_mspm0_init, PM_DEVICE_DT_INST_GET(index),		\
-			      &uart_mspm0_data_##index,						\
-			      &uart_mspm0_cfg_##index, PRE_KERNEL_1,				\
-			      CONFIG_SERIAL_INIT_PRIORITY, &uart_mspm0_driver_api);
-/* clang-format on */
+                                                                                                \
+	PM_DEVICE_DT_DEFINE(node_id, uart_mspm_pm_action);                                      \
+	DEVICE_DT_DEFINE(node_id, &uart_mspm0_init, PM_DEVICE_DT_GET(node_id),                  \
+			 &uart_mspm0_data_##node_id, &uart_mspm0_cfg_##node_id, PRE_KERNEL_1,   \
+			 CONFIG_SERIAL_INIT_PRIORITY, &uart_mspm0_driver_api);
 
-DT_INST_FOREACH_STATUS_OKAY(MSPM0_UART_INIT_FN)
+DT_FOREACH_STATUS_OKAY_VARGS(ti_mspm0_uart, MSPM0_UART_INIT_FN, false)
+DT_FOREACH_STATUS_OKAY_VARGS(ti_unicomm_uart, MSPM0_UART_INIT_FN, true)

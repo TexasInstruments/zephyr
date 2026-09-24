@@ -206,10 +206,7 @@
 			unicomm0_uart: unicomm0_uart@40600000 {
 				reg = <0x40600000 DT_SIZE_K(8)>;
 				interrupts = <34 0>;
-				#address-cells = <1>;
-				#size-cells = <1>;
-				compatible = "ti,mspm0-uart";
-				is-unicomm-uart;
+				compatible = "ti,unicomm-uart";
 				clocks = <&ckm MSPM0_CLOCK_MCLK_DIV_2>;
 				status = "disabled";
 			};
@@ -247,10 +244,7 @@
 			unicomm1_uart: unicomm1_uart@40601000 {
 				reg = <0x40601000 DT_SIZE_K(8)>;
 				interrupts = <35 0>;
-				#address-cells = <1>;
-				#size-cells = <1>;
-				compatible = "ti,mspm0-uart";
-				is-unicomm-uart;
+				compatible = "ti,unicomm-uart";
 				clocks = <&ckm MSPM0_CLOCK_MCLK_DIV_2>;
 				status = "disabled";
 			};
@@ -288,10 +282,7 @@
 			unicomm2_uart: unicomm2_uart@40602000 {
 				reg = <0x40602000 DT_SIZE_K(8)>;
 				interrupts = <36 0>;
-				#address-cells = <1>;
-				#size-cells = <1>;
-				compatible = "ti,mspm0-uart";
-				is-unicomm-uart;
+				compatible = "ti,unicomm-uart";
 				clocks = <&ckm MSPM0_CLOCK_MCLK_DIV_2>;
 				status = "disabled";
 			};
@@ -320,10 +311,7 @@
 			unicomm3_uart: unicomm3_uart@40640000 {
 				reg = <0x40640000 DT_SIZE_K(8)>;
 				interrupts = <37 0>;
-				#address-cells = <1>;
-				#size-cells = <1>;
-				compatible = "ti,mspm0-uart";
-				is-unicomm-uart;
+				compatible = "ti,unicomm-uart";
 				clocks = <&ckm MSPM0_CLOCK_MCLK_DIV_2>;
 				status = "disabled";
 			};
@@ -361,10 +349,7 @@
 			unicomm4_uart: unicomm4_uart@40641000 {
 				reg = <0x40641000 DT_SIZE_K(8)>;
 				interrupts = <38 0>;
-				#address-cells = <1>;
-				#size-cells = <1>;
-				compatible = "ti,mspm0-uart";
-				is-unicomm-uart;
+				compatible = "ti,unicomm-uart";
 				clocks = <&ckm MSPM0_CLOCK_MCLK_DIV_2>;
 				status = "disabled";
 			};
@@ -402,10 +387,7 @@
 			unicomm5_uart: unicomm5_uart@40642000 {
 				reg = <0x40642000 DT_SIZE_K(8)>;
 				interrupts = <39 0>;
-				#address-cells = <1>;
-				#size-cells = <1>;
-				compatible = "ti,mspm0-uart";
-				is-unicomm-uart;
+				compatible = "ti,unicomm-uart";
 				clocks = <&ckm MSPM0_CLOCK_MCLK_DIV_2>;
 				status = "disabled";
 			};

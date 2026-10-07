@@ -1,4 +1,4 @@
-# Copyright (c) 2025 Texas Instruments Incorporated
+# Copyright (c) 2025,2026 Texas Instruments Incorporated
 # Copyright (c) 2024 BayLibre, SAS
 #
 # SPDX-License-Identifier: Apache-2.0
@@ -20,23 +20,17 @@ zephyr_linker_sources_ifdef(CONFIG_HAS_TI_CCFG SECTIONS ccfg.ld)
 
 zephyr_linker_sources_ifdef(CONFIG_HAS_TI_SCFG SECTIONS scfg.ld)
 
-set_property(GLOBAL APPEND PROPERTY extra_post_build_commands
-  # Insert CRC32 in CCFG
+set_property(GLOBAL APPEND PROPERTY post_build_patch_elf_commands
+  # Patch .elf file with correct CRC32 fields
   COMMAND crc_tool patch-image
-    --elf ${CMAKE_BINARY_DIR}/zephyr/${KERNEL_ELF_NAME}
+    --elf ${PROJECT_BINARY_DIR}/${KERNEL_ELF_NAME}
     --symbol-prefix ti_utils_build_GenMap_sym_CRC_CCFG
-    --output ${CMAKE_BINARY_DIR}/zephyr/${KERNEL_ELF_NAME}
-  COMMAND ${CMAKE_OBJCOPY} -O ihex ${CMAKE_BINARY_DIR}/zephyr/${KERNEL_ELF_NAME} ${CMAKE_BINARY_DIR}/zephyr/${KERNEL_HEX_NAME}
+    --output ${PROJECT_BINARY_DIR}/${KERNEL_ELF_NAME}
 
-  # Insert CRC32 in SCFG
   COMMAND crc_tool patch-image
-    --elf ${CMAKE_BINARY_DIR}/zephyr/${KERNEL_ELF_NAME}
+    --elf ${PROJECT_BINARY_DIR}/${KERNEL_ELF_NAME}
     --symbol-prefix ti_utils_build_GenMap_sym_CRC_SCFG
-    --output ${CMAKE_BINARY_DIR}/zephyr/${KERNEL_ELF_NAME}
-  COMMAND ${CMAKE_OBJCOPY} -O ihex ${CMAKE_BINARY_DIR}/zephyr/${KERNEL_ELF_NAME} ${CMAKE_BINARY_DIR}/zephyr/${KERNEL_HEX_NAME}
+    --output ${PROJECT_BINARY_DIR}/${KERNEL_ELF_NAME}
   )
-
-# Register the generated hex file with the west flash runner
-set_property(TARGET runners_yaml_props_target PROPERTY hex_file ${CMAKE_BINARY_DIR}/zephyr/${KERNEL_HEX_NAME})
 
 set(SOC_LINKER_SCRIPT ${ZEPHYR_BASE}/include/zephyr/arch/arm/cortex_m/scripts/linker.ld CACHE INTERNAL "")

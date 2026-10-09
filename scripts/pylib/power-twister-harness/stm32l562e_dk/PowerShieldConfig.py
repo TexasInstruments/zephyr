@@ -2,6 +2,8 @@
 # Author: Arkadiusz Cholewinski <arkadiuszx.cholewinski@intel.com>
 from dataclasses import dataclass, field
 
+from abstract.MeasureUnit import MeasureUnit as _MeasureUnit
+
 
 @dataclass
 class PowerShieldConf:
@@ -14,15 +16,7 @@ class PowerShieldConf:
         ON = "on"  # Power-on manually
         OFF = "off"  # Power-off manually
 
-    class MeasureUnit:
-        """
-        Class representing measure units.
-        """
-
-        VOLTAGE = "voltage"  # Target Volatege
-        CURRENT_RMS = "current_rms"  # Current RMS value
-        POWER = "power"  # Total power consumption
-        RAW_DATA = "rawdata"  # Get Raw Data (current probes)
+    MeasureUnit = _MeasureUnit
 
     class TemperatureUnit:
         """

@@ -12,7 +12,6 @@ from utils.UtilityFunctions import current_RMS
 logger = logging.getLogger(__name__)
 
 
-@pytest.mark.parametrize("probe_class", ['stm_powershield'], indirect=True)
 def test_power_harness(probe_class: PowerMonitor, test_data, request, dut: DeviceAdapter):
     """
     This test measures and validates the RMS current values from the power monitor
@@ -29,15 +28,16 @@ def test_power_harness(probe_class: PowerMonitor, test_data, request, dut: Devic
     probe = probe_class  # Instantiate the power monitor probe
 
     # Set path for raw output data
-    build_dir_path = request.config.getoption("--build-dir")
+    build_dir_path = dut.device_config.build_dir
     if os.path.exists(build_dir_path):
-        probe.power_shield_conf.output_file = os.path.join(build_dir_path, "power_raw_data.csv")
+        probe_conf = getattr(probe, 'power_shield_conf', None) or probe.energytrace_conf
+        probe_conf.output_file = os.path.join(build_dir_path, "power_raw_data.csv")
 
     # Get test data
     measurements_dict = test_data
 
     # Start the measurement process with the provided duration
-    probe.measure(time=measurements_dict['measurement_duration'])
+    probe.measure(measurements_dict['measurement_duration'])
 
     # Retrieve the measured data
     data = probe.get_data()

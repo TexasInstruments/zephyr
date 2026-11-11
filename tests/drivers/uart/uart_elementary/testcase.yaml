@@ -52,6 +52,7 @@ tests:
       - lp_em_cc2755p20
       - lp_em_cc1354p10_1
       - lp_em_cc1354p10_6
+      - lp_em_cc2341r10
     integration_platforms:
       - nrf54h20dk/nrf54h20/cpuapp
   drivers.uart.uart_elementary_dual_nrf54h:

@@ -43,6 +43,11 @@ config HAS_CC13X4_CC26X4_SDK
 config HAS_CC23X0_SDK
 	bool
 
+# CC23X1 SDK HAL configuration
+
+config HAS_CC23X1_SDK
+	bool
+
 # CC35XX SDK HAL configuration
 
 config HAS_CC35XX_SDK
@@ -62,7 +67,7 @@ config HAS_CC27XXX20_SDK
 
 config SIMPLELINK_LPF3_TRACE
 	bool "LogSinkTrace support"
-	depends on SOC_SERIES_CC27XX || SOC_SERIES_CC23X0
+	depends on SOC_SERIES_CC27XX || SOC_SERIES_CC23X0 || SOC_SERIES_CC23X1
 	default n
 	help
 	  Enable LogSinkTrace for debugging and tracing purposes

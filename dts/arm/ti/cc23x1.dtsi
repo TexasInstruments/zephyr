@@ -11,6 +11,7 @@
 	chosen {
 		zephyr,flash-controller = &flash_controller;
 		zephyr,dma-controller = &dma;
+		zephyr,entropy = &rng;
 	};
 
 	cpus {
@@ -311,6 +312,11 @@
 				#pwm-cells = <3>;
 				status = "disabled";
 			};
+		};
+
+		rng: entropy {
+			compatible = "ti,lpf3-rng", "simple-bus";
+			status = "disabled";
 		};
 
 		adc0: adc@40050000 {

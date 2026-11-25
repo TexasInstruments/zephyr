@@ -19,6 +19,8 @@ common:
     - lp_mspm0g3507
     - lp_mspm0g3519
     - lp_mspm0l2228
+    - lp_em_cc1354p10_1
+    - lp_em_cc1354p10_6
   harness_config:
     fixture: gpio_loopback
   depends_on: gpio
@@ -51,6 +53,8 @@ tests:
       - lp_mspm0g3507
       - lp_mspm0g3519
       - lp_mspm0l2228
+      - lp_em_cc1354p10_1
+      - lp_em_cc1354p10_6
 
   drivers.uart.pm.enhanced_poll:
     extra_configs:

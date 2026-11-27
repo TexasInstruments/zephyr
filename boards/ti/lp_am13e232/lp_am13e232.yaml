@@ -7,6 +7,16 @@ toolchain:
 ram: 128
 flash: 512
 supported:
+  - aes
+  - can
+  - counter
+  - crc
+  - gpio
+  - i2c
+  - mux
   - pinctrl
+  - pwm
+  - spi
   - uart
+  - watchdog
 vendor: ti

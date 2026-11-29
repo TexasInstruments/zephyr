@@ -37,14 +37,20 @@ if BT
 
 	choice BT_RECV_CONTEXT
 		bool
-		default BT_RECV_WORKQ_BT if BT_MESH
-		default BT_RECV_WORKQ_SYS
+		default BT_RECV_WORKQ_BT
 	endchoice
 
+	config BT_ATT_PREPARE_COUNT
+		default 4
+
 	# With BT_HOST_CRYPTO_PRNG, bt_rand() runs the PSA legacy RNG on the
-	# caller's stack. Besides main() (see MAIN_STACK_SIZE below), it is
-	# called from the context that processes BT RX events (SMP pairing),
-	# which is the system workqueue with BT_RECV_WORKQ_SYS (the default above).
+	# caller's stack (~1.5 KB). With BT_RECV_WORKQ_BT (the LPF3 default),
+	# SMP pairing calls bt_rand() on the BT RX thread; ensure its stack
+	# covers the PSA legacy RNG requirement. Keep the system workqueue
+	# guard for configurations that override back to BT_RECV_WORKQ_SYS.
+	config BT_RX_STACK_SIZE
+		default 1536 if BT_HOST_CRYPTO_PRNG && BT_RECV_WORKQ_BT
+
 	config SYSTEM_WORKQUEUE_STACK_SIZE
 		default 1536 if BT_HOST_CRYPTO_PRNG && BT_RECV_WORKQ_SYS
 endif # BT

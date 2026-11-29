@@ -36,8 +36,10 @@ tests:
     filter: dt_compat_enabled("ti,am13e2-xbar-in")
     platform_allow:
       - lp_am13e230/am13e23019
+      - lp_am13e232/am13e232n9
     integration_platforms:
       - lp_am13e230/am13e23019
+      - lp_am13e232/am13e232n9
     extra_configs:
       # AM13E2_XBAR_IN_STATE(36, 1) and AM13E2_XBAR_IN_STATE(37, 1)
       - CONFIG_TEST_MUX_SET_VALUE_A=292

@@ -58,6 +58,16 @@
 	arm,num-irq-priority-bits = <4>;
 };
 
+&xbar1 {
+	ti,pwren = <&sysctl MSPM_SYSCTL_PWREN_MCPERIPH
+		    MSPM_SYSCTL_PWREN_AM13E232_XBAR_BIT>;
+};
+
+&xbar2 {
+	ti,pwren = <&sysctl MSPM_SYSCTL_PWREN_MCPERIPH
+		    MSPM_SYSCTL_PWREN_AM13E232_XBAR_BIT>;
+};
+
 &gpioa {
 	pinmux = <&gpio_pa0>, <&gpio_pa1>, <&gpio_pa2>, <&gpio_pa3>,
 		 <&gpio_pa4>, <&gpio_pa5>, <&gpio_pa6>, <&gpio_pa7>,

@@ -24,6 +24,10 @@
 		zephyr,console = &unicomm4_uart;
 		zephyr,shell-uart = &unicomm4_uart;
 	};
+
+	aliases {
+		watchdog0 = &wdt0;
+	};
 };
 
 &gpioa {
@@ -62,6 +66,10 @@
 &hfxt {
 	clock-frequency = <DT_FREQ_M(48)>;
 	ti,xtal-startup-delay-us = <500>;
+};
+
+&wdt0 {
+	status = "okay";
 };
 
 &unicomm4 {

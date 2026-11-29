@@ -28,6 +28,33 @@
 
 	aliases {
 		watchdog0 = &wdt0;
+		led0 = &led0;
+		led1 = &led1;
+		sw0 = &btn_s2;
+	};
+
+	keys {
+		compatible = "gpio-keys";
+
+		btn_s2: btn_s2 {
+			gpios = <&gpiob 0 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;
+			label = "S2 Wake";
+			zephyr,code = <INPUT_KEY_0>;
+		};
+	};
+
+	leds {
+		compatible = "gpio-leds";
+
+		led0: led_0 {
+			gpios = <&gpiod 1 GPIO_ACTIVE_HIGH>;
+			label = "Green LED";
+		};
+
+		led1: led_1 {
+			gpios = <&gpiod 0 GPIO_ACTIVE_HIGH>;
+			label = "Red LED";
+		};
 	};
 };
 
@@ -94,4 +121,9 @@
 	current-speed = <115200>;
 	pinctrl-0 = <&uc4_tx_sda_pico_pa0 &uc4_rx_scl_sclk_pa1>;
 	pinctrl-names = "default";
+};
+
+&gpio_pb0 {
+	input-enable;
+	bias-pull-down;
 };

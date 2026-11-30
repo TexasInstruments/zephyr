@@ -1,0 +1,19 @@
+/*
+ * Copyright (c) 2026 Texas Instruments Incorporated
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+#include <zephyr/dt-bindings/pwm/pwm.h>
+
+/ {
+	pwm_loopback_0 {
+		compatible = "test-pwm-loopback";
+		/*
+		 * Generate on eCAP0 APWM (PC14 / OUTPUTXBAR8), capture on
+		 * eCAP1 (PC15 / INPUTXBAR1). Connect PC14 to PC15 on the board.
+		 */
+		pwms = <&ecap0 0 0 PWM_POLARITY_NORMAL>,
+		       <&ecap1 0 0 PWM_POLARITY_NORMAL>;
+	};
+};

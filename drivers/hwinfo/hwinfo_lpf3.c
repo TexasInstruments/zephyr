@@ -91,7 +91,7 @@ int z_impl_hwinfo_get_reset_cause(uint32_t *cause)
 
 int z_impl_hwinfo_get_supported_reset_cause(uint32_t *supported)
 {
-#if CONFIG_SOC_SERIES_CC23X0
+#if CONFIG_SOC_SERIES_CC23X0 || CONFIG_SOC_SERIES_CC23X1
 	*supported = (RESET_POR | RESET_PIN | RESET_BROWNOUT | RESET_CLOCK | RESET_SOFTWARE |
 		      RESET_TEMPERATURE | RESET_WATCHDOG | RESET_CPU_LOCKUP | RESET_DEBUG |
 		      RESET_LOW_POWER_WAKE | RESET_HARDWARE);

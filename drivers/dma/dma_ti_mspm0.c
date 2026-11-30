@@ -12,7 +12,7 @@
 #include <zephyr/init.h>
 #include <zephyr/devicetree.h>
 #include <zephyr/drivers/dma.h>
-#include <zephyr/dt-bindings/dma/ti-mspm0-dma.h>
+#include <zephyr/drivers/dma/dma_ti_mspm0.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/irq.h>
 #include <zephyr/sys/util.h>
@@ -258,7 +258,11 @@ static inline bool dma_ti_mspm0_is_full_channel(const struct dma_ti_mspm0_config
 static inline uint32_t dma_ti_mspm0_get_transfer_mode(struct dma_config *config)
 {
 	switch (config->channel_direction) {
+	/* Extended modes operate on memory blocks, so they use the memory-to-memory mode */
 	case MEMORY_TO_MEMORY:
+	case DMA_TI_MSPM0_DIRECTION_FILL:
+	case DMA_TI_MSPM0_DIRECTION_TABLE:
+	case DMA_TI_MSPM0_DIRECTION_GATHER:
 		return config->cyclic ? DMA_MSPM0_TM_RPTBLCK : DMA_MSPM0_TM_BLOCK;
 	default:
 		return config->cyclic ? DMA_MSPM0_TM_RPTSNGL : DMA_MSPM0_TM_SINGLE;
@@ -266,18 +270,16 @@ static inline uint32_t dma_ti_mspm0_get_transfer_mode(struct dma_config *config)
 }
 
 static inline int dma_ti_mspm0_get_extended_mode(const struct dma_ti_mspm0_config *cfg,
-						 uint32_t dma_slot, uint32_t *em)
+						 uint32_t direction, uint32_t *em)
 {
-	uint32_t extmode = TI_MSPM0_DMA_SLOT_EXTMODE(dma_slot);
-
-	switch (extmode) {
-	case TI_MSPM0_DMA_SLOT_EXTMODE_FILL:
+	switch (direction) {
+	case DMA_TI_MSPM0_DIRECTION_FILL:
 		*em = DMA_MSPM0_EM_FILL;
 		break;
-	case TI_MSPM0_DMA_SLOT_EXTMODE_TABLE:
+	case DMA_TI_MSPM0_DIRECTION_TABLE:
 		*em = DMA_MSPM0_EM_TABLE;
 		break;
-	case TI_MSPM0_DMA_SLOT_EXTMODE_GATHER:
+	case DMA_TI_MSPM0_DIRECTION_GATHER:
 		if (!cfg->gather_mode) {
 			LOG_ERR("Gather mode not supported by this DMA");
 			return -ENOTSUP;
@@ -302,7 +304,7 @@ static int dma_ti_mspm0_configure(const struct device *dev, uint32_t channel,
 	struct dma_ti_mspm0_data *dma_data = dev->data;
 	struct dma_ti_mspm0_channel_data *data = NULL;
 	struct dma_block_config *b_cfg = NULL;
-	uint32_t trigger = TI_MSPM0_DMA_SLOT_DMATSEL(config->dma_slot);
+	uint32_t trigger = FIELD_GET(DMA_MSPM0_TCTL_DMATSEL, config->dma_slot);
 	uint32_t tm;
 	uint32_t em;
 	int ret = 0;
@@ -346,7 +348,7 @@ static int dma_ti_mspm0_configure(const struct device *dev, uint32_t channel,
 
 	ctl |= FIELD_PREP(DMA_MSPM0_CTL_DSTINCR, temp);
 
-	ret = dma_ti_mspm0_get_extended_mode(cfg, config->dma_slot, &em);
+	ret = dma_ti_mspm0_get_extended_mode(cfg, config->channel_direction, &em);
 	if (ret < 0) {
 		return ret;
 	}

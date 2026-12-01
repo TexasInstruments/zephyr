@@ -4,6 +4,8 @@ name: Zephyr board CI
 #                    result comes back as a check and a comment on the PR.
 # Monday 06:00 IST -> fast-forward the stable branch to the newest commit that
 #                    passed on every required board, and tag it.
+# Every 30 minutes -> re-run the board tests of pull requests whose other
+#                    checks were approved after the approval wait ran out.
 
 on:
   pull_request_target:
@@ -11,6 +13,7 @@ on:
 
   schedule:
     - cron: '30 0 * * 1'        # 00:30 UTC Monday = 06:00 IST Monday
+    - cron: '13,43 * * * *'     # every 30 minutes: late-approval re-runs
 
   workflow_dispatch:
     inputs:
@@ -40,12 +43,12 @@ env:
   # Cancelled and skipped checks do not block. Set 'false' to start the boards
   # straight away without looking at other checks.
   BLOCK_ON_FAILED_CHECKS: 'true'
-  CHECK_WAIT_MINUTES: '45'
+  CHECK_WAIT_MINUTES: '90'
   # Checks waiting for approval hold the board tests until they are approved;
   # CHECK_WAIT_MINUTES then counts from the approval. Not approved within
   # APPROVAL_WAIT_HOURS: skipped. The wait runs on a GitHub-hosted runner, whose
   # jobs stop after 6 hours, so keep this at 5 or less.
-  APPROVAL_WAIT_HOURS: '5'
+  APPROVAL_WAIT_HOURS: '4'
 
   NEXT_BRANCH: 'v4.4.0-ti-next'
   MAIN_BRANCH: 'v4.4.0-ti'
@@ -77,6 +80,7 @@ jobs:
       PR_NUMBER: ${{ github.event.pull_request.number }}
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
+      WAIT_LABEL: board-tests-awaiting-approval
     steps:
       - name: Wait for the other checks on this commit
         id: wait
@@ -99,10 +103,17 @@ jobs:
               curl -sf -H "Authorization: Bearer $GH_TOKEN" \
                    -H "Accept: application/vnd.github+json" "$1"
             }
+            # skip <reason> [quiet]: quiet = no PR comment, the reason is only in
+            # this run's log and summary.
             skip() {
               GO=false
               printf '%s' "$1" > "$RUNNER_TEMP/ci-skip-reason"
-              echo "$1"
+              if [[ "${2:-}" == "quiet" ]]; then
+                touch "$RUNNER_TEMP/ci-skip-quiet"
+                echo "::notice title=Board tests skipped::$1"
+              else
+                echo "$1"
+              fi
               echo "### Board tests skipped" >> "$GITHUB_STEP_SUMMARY"
               echo "$1" >> "$GITHUB_STEP_SUMMARY"
               exit 0
@@ -110,17 +121,33 @@ jobs:
             # Reads this commit's check runs (J) and workflow runs (W), and the
             # check suites of this workflow's own runs (OWN). Fails if any of it
             # cannot be read, including when this run is not in the list yet.
+            # The answers are large, so they go through files: a JSON value that
+            # big cannot be passed to jq on its command line.
+            CR_FILE="$RUNNER_TEMP/check-runs.json"
+            WR_FILE="$RUNNER_TEMP/workflow-runs.json"
+            CHK="$RUNNER_TEMP/checks.json"
             read_checks() {
-              J=$(gh_get "$CR") || return 1
-              W=$(gh_get "$WR") || return 1
-              OWN=$(echo "$W" | jq -c --argjson id "$GITHUB_RUN_ID" \
+              gh_get "$CR" > "$CR_FILE" || return 1
+              gh_get "$WR" > "$WR_FILE" || return 1
+              OWN=$(jq -c --argjson id "$GITHUB_RUN_ID" \
                 '[.workflow_runs[]? | select(.id == $id) | .workflow_id] as $wf
-                 | [.workflow_runs[]? | select(.workflow_id == $wf[0]) | .check_suite_id]') || return 1
+                 | [.workflow_runs[]? | select(.workflow_id == $wf[0]) | .check_suite_id]' "$WR_FILE") || return 1
               [[ -n "$OWN" && "$OWN" != "[]" ]]
+            }
+            # A pull request whose approval wait ran out carries this label. The
+            # scheduled re-run job re-runs its board tests once it is approved.
+            mark() {
+              curl -sf -o /dev/null -X "$1" -H "Authorization: Bearer $GH_TOKEN" \
+                   -H "Accept: application/vnd.github+json" "${@:2}"
             }
             not_approved() {
               local why="these checks were not approved within ${APPROVAL_WAIT_HOURS} hours: ${UNAPPROVED}"
-              skip "Board tests were not run because ${why}. Approve them, then re-run this workflow (Re-run all jobs) or push again."
+              local next="Once they are approved, the board tests start by themselves within about 30 minutes."
+              if ! mark POST "${API}/issues/${PR_NUMBER}/labels" -d "{\"labels\":[\"${WAIT_LABEL}\"]}"; then
+                echo "::warning::Could not add the ${WAIT_LABEL} label"
+                next="Once they are approved, re-run this workflow (Re-run all jobs) or push again."
+              fi
+              skip "Board tests were not run because ${why}. ${next}"
             }
             START=$(date +%s)
             DEADLINE=$(( START + CHECK_WAIT_MINUTES * 60 ))
@@ -128,6 +155,8 @@ jobs:
             UNAPPROVED=""
             # The other workflows start at the same moment as this one; give them
             # time to register their checks before the first look.
+            # This run decides afresh, so an old mark must not trigger a re-run.
+            mark DELETE "${API}/issues/${PR_NUMBER}/labels/${WAIT_LABEL}" || true
             echo "Giving the other checks 2 minutes to start..."
             sleep 120
             while :; do
@@ -147,12 +176,15 @@ jobs:
               # Everything except this workflow's own runs and their check runs,
               # matched by check suite rather than by name. For each other
               # workflow only its newest run on this commit counts.
-              OTHERS=$(echo "$J" | jq -c --argjson own "$OWN" \
-                '[.check_runs[]? | select(.check_suite.id as $s | $own | any(.[]; . == $s) | not)]')
-              RUNS=$(echo "$W" | jq -c --argjson own "$OWN" \
-                '[.workflow_runs[]? | select(.check_suite_id as $s | $own | any(.[]; . == $s) | not)]
-                 | group_by(.workflow_id) | map(max_by(.id))')
-              TOTAL=$(jq -n --argjson c "$OTHERS" --argjson r "$RUNS" '($c | length) + ($r | length)')
+              # Only the fields the wait uses are kept: c = check runs, r = runs.
+              jq -n --argjson own "$OWN" --slurpfile J "$CR_FILE" --slurpfile W "$WR_FILE" '
+                {c: [$J[0].check_runs[]?
+                     | select(.check_suite.id as $s | $own | any(.[]; . == $s) | not)
+                     | {name, status, conclusion}],
+                 r: [$W[0].workflow_runs[]?
+                     | select(.check_suite_id as $s | $own | any(.[]; . == $s) | not)]
+                    | group_by(.workflow_id) | map(max_by(.id) | {name, status, conclusion})}' > "$CHK"
+              TOTAL=$(jq '(.c | length) + (.r | length)' "$CHK")
               # Check names can come from the pull request itself, so only plain
               # characters of them go into the logs and the comment. A name with
               # none left still counts, as "unnamed check".
@@ -160,23 +192,25 @@ jobs:
                                  | if . == "" then "unnamed check" else . end;'
               # Workflows waiting for someone to approve them (a fork's first
               # run, or a protected environment) have not run yet.
-              UNAPPROVED=$(jq -rn --argjson c "$OTHERS" --argjson r "$RUNS" "$LABEL"'
+              UNAPPROVED=$(jq -r "$LABEL"'
+                .c as $c | .r as $r |
                 [($c[] | select(.conclusion == "action_required")),
                  ($r[] | select(.status == "waiting" or .status == "action_required"
                                 or .conclusion == "action_required"))]
-                | map(check_name) | unique | join(", ")')
-              PENDING=$(jq -n --argjson c "$OTHERS" --argjson r "$RUNS" \
-                '[($c[] | select(.status != "completed")), ($r[] | select(.status != "completed"))] | length')
+                | map(check_name) | unique | join(", ")' "$CHK")
+              PENDING=$(jq '[(.c[] | select(.status != "completed")), (.r[] | select(.status != "completed"))] | length' "$CHK")
               # A failed check run, or a workflow run that failed without one
               # (for example one that could not start any job).
-              FAILED=$(jq -rn --argjson c "$OTHERS" --argjson r "$RUNS" "$LABEL"'
+              FAILED=$(jq -r "$LABEL"'
                 def bad: .conclusion == "failure" or .conclusion == "timed_out"
                          or .conclusion == "startup_failure";
+                .c as $c | .r as $r |
                 [($c[] | select(bad)), ($r[] | select(.status == "completed" and bad))]
-                | map(check_name) | unique | join(", ")')
+                | map(check_name) | unique | join(", ")' "$CHK")
 
               if [[ -n "$FAILED" ]]; then
-                skip "Board tests were not run because other checks on this commit failed: ${FAILED}. Fix those first; the boards will run on the next push."
+                # The failed check already shows on the pull request: no comment.
+                skip "Board tests were not run because other checks on this commit failed: ${FAILED}. Fix those first; the boards will run on the next push." quiet
               fi
 
               # No board test before approval. The wait for the other checks
@@ -223,6 +257,10 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -uo pipefail
+          if [[ -f "$RUNNER_TEMP/ci-skip-quiet" ]]; then
+            echo "Skipped because another check failed; that check shows on the pull request, so no comment."
+            exit 0
+          fi
           MARKER='<!-- zephyr-board-ci -->'
           API="https://api.github.com/repos/${REPO}"
           DETAIL=$(cat "$RUNNER_TEMP/ci-skip-reason" 2>/dev/null \
@@ -407,6 +445,27 @@ jobs:
                   reason=$(echo "$line" | grep -m1 -o 'BOARD_RESULT: SKIPPED - .*' | sed 's/^BOARD_RESULT: SKIPPED - //' || true)
                   DETAIL="Jenkins did not run the boards for this pull request: ${reason:-no reason was given (check the Jenkins build)}."
                 fi
+
+                # Each board build's log.html (archived as ci-artifacts/log.html),
+                # for the artifact of this run. The build's path is taken from the
+                # BOARD_RESULT line and always fetched from this Jenkins address.
+                LOGS="$RUNNER_TEMP/board-logs"
+                rm -rf "$LOGS"; mkdir -p "$LOGS"
+                while read -r b u; do
+                  p="/${u#*://*/}"
+                  if [[ ! "$b" =~ ^[A-Za-z0-9_.-]+$ || ! "$p" =~ ^/job/[A-Za-z0-9_.%/-]+/[0-9]+/$ ]]; then
+                    continue
+                  fi
+                  mkdir -p "$LOGS/$b"
+                  if curl -sf $JOPTS -o "$LOGS/$b/log.html" "${URL}${p}artifact/ci-artifacts/log.html"; then
+                    echo "Log of $b: kept"
+                  else
+                    echo "Log of $b: not available"
+                    rm -rf "${LOGS:?}/$b"
+                  fi
+                done < <(echo "$line" | awk '/^BOARD_RESULT:/ {
+                           u = ""; for (f = 4; f <= NF && $f != "|"; f++) if ($f ~ /^url=/) u = substr($f, 5)
+                           if (u != "") print $2, u }')
                 echo "$DETAIL" | sed -E 's# job=[^ ]*( build=[0-9]*)?( name=[^ ]*)?( url=[^ ]*)?##; s#https?://[^[:space:]|)]+#(link removed)#g'
                 { echo "### Board tests: $RESULT"
                   echo '```'
@@ -485,6 +544,16 @@ jobs:
           fi
           rm -f "$jar"
 
+      - name: Keep the board logs with this run
+        id: logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f   # v6.0.0
+        with:
+          name: board-logs-pr${{ github.event.pull_request.number }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/board-logs/
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Comment the result on the pull request
         if: ${{ !cancelled() }}
         shell: bash
@@ -493,6 +562,7 @@ jobs:
           REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          LOGS_URL: ${{ steps.logs.outputs.artifact-url }}
         run: |
           set -uo pipefail
           MARKER='<!-- zephyr-board-ci -->'
@@ -513,13 +583,14 @@ jobs:
             *)         ICON=":warning:";          HEAD="Board test pipeline error" ;;
           esac
 
-          # The board result lines are one per board; show them as a list.
+          # Boards whose log.html was kept in this run's artifact.
+          HAVE_LOGS=" $(ls "$RUNNER_TEMP/board-logs" 2>/dev/null | tr '\n' ' ')"
+
+          # The board result lines are one per board; show them as a table.
           if echo "$DETAIL" | grep -q '^BOARD_RESULT:'; then
-            # The line is: BOARD_RESULT: <board> <result> job=.. build=.. | RESULT: <detail>
-            # Read the fields by position and take the detail as everything
-            # after the marker, rather than chaining substitutions whose
-            # output depends on each other.
-            TABLE=$(echo "$DETAIL" | awk '
+            # The line is: BOARD_RESULT: <board> <result> job=.. build=.. name=.. | RESULT: ..
+            # Read the fields by position, up to the "|".
+            TABLE=$(echo "$DETAIL" | awk -v have="$HAVE_LOGS" -v logs="${LOGS_URL:-}" '
               /^BOARD_RESULT:/ {
                 board = $2; res = $3; job = ""; num = ""; name = "";
                 for (f = 4; f <= NF && $f != "|"; f++) {
@@ -528,10 +599,7 @@ jobs:
                   if ($f ~ /^name=/)  name = substr($f, 6);
                 }
                 sub(/.*\//, "", job);
-                i = index($0, "| RESULT: ");
-                detail = (i > 0) ? substr($0, i + 10) : "";
-                gsub(/^[ \t]+|[ \t]+$/, "", detail);
-                if (detail == "") detail = "-";
+                log_cell = (logs != "" && index(have, " " board " ") > 0) ? sprintf("[log.html](%s)", logs) : "-";
                 if (name != "") {
                   build = sprintf("`%s`", name);          # the build name Jenkins shows, e.g. #83-am62l
                 } else if (job != "" && num != "") {
@@ -539,9 +607,12 @@ jobs:
                 } else {
                   build = "-";
                 }
-                printf "| %s | %s | %s | %s |\n", board, res, detail, build;
+                printf "| %s | %s | %s | %s |\n", board, res, build, log_cell;
               }')
-            CONTENT=$(printf '| Board | Result | Detail | Jenkins build |\n| --- | --- | --- | --- |\n%s' "$TABLE")
+            CONTENT=$(printf '| Board | Result | Jenkins build | Log |\n| --- | --- | --- | --- |\n%s' "$TABLE")
+            if [[ -n "${LOGS_URL:-}" ]]; then
+              CONTENT=$(printf '%s\n\nBoard logs: [board-logs](%s) (one log.html per board, kept 14 days)' "$CONTENT" "$LOGS_URL")
+            fi
           else
             CONTENT="$DETAIL"
           fi
@@ -592,7 +663,7 @@ jobs:
 
   promotion:
     name: Weekly promotion to main
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: (github.event_name == 'schedule' && github.event.schedule == '30 0 * * 1') || github.event_name == 'workflow_dispatch'
     runs-on: [self-hosted, Linux, X64]          # the self-hosted runner that can reach Jenkins
     timeout-minutes: 30
     permissions:
@@ -810,3 +881,80 @@ jobs:
               fi
             fi
           fi
+
+  rerun-approved:
+    name: Re-run board tests approved late
+    if: github.event_name == 'schedule' && github.event.schedule == '13,43 * * * *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      WAIT_LABEL: board-tests-awaiting-approval
+    steps:
+      - name: Re-run pull requests whose checks are now approved
+        shell: bash
+        run: |
+          set -euo pipefail
+          API="https://api.github.com/repos/${REPO}"
+          gh_api() {
+            curl -sf -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$@"
+          }
+          if ! OWN_WF=$(gh_api "${API}/actions/runs/${GITHUB_RUN_ID}" | jq -er '.workflow_id'); then
+            echo "::warning::Could not read this run from GitHub; trying again next time"
+            exit 0
+          fi
+          if ! PRS=$(gh_api "${API}/issues?state=open&labels=${WAIT_LABEL}&per_page=100" \
+                     | jq -er '[.[] | select(.pull_request) | .number] | .[]'); then
+            echo "No pull request is waiting for approval."
+            exit 0
+          fi
+          if [[ -z "$PRS" ]]; then
+            echo "No pull request is waiting for approval."
+            exit 0
+          fi
+          for n in $PRS; do
+            if ! sha=$(gh_api "${API}/pulls/${n}" | jq -er '.head.sha') \
+               || ! runs=$(gh_api "${API}/actions/runs?head_sha=${sha}&per_page=100") \
+               || ! checks=$(gh_api "${API}/commits/${sha}/check-runs?per_page=100"); then
+              echo "PR #$n: could not be read; trying again next time"
+              continue
+            fi
+            # Anything still waiting for someone to approve it, counted the same
+            # way as the gate does: other workflows' newest runs and check runs.
+            if ! waiting=$(jq -n --argjson me "$OWN_WF" --argjson R "$(echo "$runs" | jq -c '[.workflow_runs[]?
+                             | {id, workflow_id, status, conclusion}]' 2>/dev/null)" \
+                           --argjson C "$(echo "$checks" | jq -c '[.check_runs[]? | {conclusion}]' 2>/dev/null)" '
+                  ([$R[] | select(.workflow_id != $me)] | group_by(.workflow_id) | map(max_by(.id))
+                   | map(select(.status == "waiting" or .status == "action_required"
+                                or .conclusion == "action_required")) | length)
+                  + ([$C[] | select(.conclusion == "action_required")] | length)' 2>/dev/null) \
+               || [[ ! "$waiting" =~ ^[0-9]+$ ]]; then
+              echo "PR #$n: could not be read; trying again next time"
+              continue
+            fi
+            if (( waiting > 0 )); then
+              echo "PR #$n: still waiting for approval"
+              continue
+            fi
+            # Approved: re-run this workflow's newest pull request run on that
+            # commit. Its gate then waits for the checks to finish, as usual.
+            board=$(echo "$runs" | jq -c --argjson me "$OWN_WF" \
+              '[.workflow_runs[]? | select(.workflow_id == $me and .event == "pull_request_target")]
+               | max_by(.id) // empty') || board=""
+            if [[ -n "$board" && "$(echo "$board" | jq -r '.status')" == "completed" ]]; then
+              id=$(echo "$board" | jq -r '.id')
+              if ! gh_api -o /dev/null -X POST "${API}/actions/runs/${id}/rerun"; then
+                echo "::warning::PR #$n: could not re-run its board tests; trying again next time"
+                continue
+              fi
+              echo "PR #$n: approved; board tests re-run"
+            else
+              echo "PR #$n: approved; its board tests are already running or start on the next push"
+            fi
+            gh_api -o /dev/null -X DELETE "${API}/issues/${n}/labels/${WAIT_LABEL}" \
+              || echo "::warning::PR #$n: could not remove the ${WAIT_LABEL} label"
+          done

@@ -46,8 +46,9 @@ env:
   CHECK_WAIT_MINUTES: '90'
   # Checks waiting for approval hold the board tests until they are approved;
   # CHECK_WAIT_MINUTES then counts from the approval. Not approved within
-  # APPROVAL_WAIT_HOURS: skipped. The wait runs on a GitHub-hosted runner, whose
-  # jobs stop after 6 hours, so keep this at 5 or less.
+  # APPROVAL_WAIT_HOURS: skipped, and re-run by the scheduled job once approved.
+  # The wait runs on a GitHub-hosted runner, whose jobs stop after 6 hours, so
+  # keep APPROVAL_WAIT_HOURS * 60 + CHECK_WAIT_MINUTES at 340 or less.
   APPROVAL_WAIT_HOURS: '4'
 
   NEXT_BRANCH: 'v4.4.0-ti-next'
@@ -68,7 +69,7 @@ jobs:
     # Only talks to GitHub, so it does not hold the self-hosted runner that the
     # board tests and the promotion need while it waits.
     runs-on: ubuntu-latest
-    timeout-minutes: 360                        # APPROVAL_WAIT_HOURS * 60 + 60
+    timeout-minutes: 360                        # GitHub-hosted maximum (6 hours)
     permissions:
       actions: read
       checks: read
@@ -118,21 +119,44 @@ jobs:
               echo "$1" >> "$GITHUB_STEP_SUMMARY"
               exit 0
             }
-            # Reads this commit's check runs (J) and workflow runs (W), and the
-            # check suites of this workflow's own runs (OWN). Fails if any of it
-            # cannot be read, including when this run is not in the list yet.
-            # The answers are large, so they go through files: a JSON value that
-            # big cannot be passed to jq on its command line.
+            # Every page of a GitHub list (100 per page), merged into one answer
+            # of the same shape. $2 is the list's field, or empty for a bare list.
+            get_all() {
+              local dir page=1 n
+              dir=$(mktemp -d -p "$RUNNER_TEMP")
+              while :; do
+                gh_get "${1}&page=${page}" > "${dir}/${page}.json" || { rm -rf "$dir"; return 1; }
+                n=$(jq --arg k "$2" 'if $k == "" then length else (.[$k] // []) | length end' \
+                      "${dir}/${page}.json") || { rm -rf "$dir"; return 1; }
+                if (( n < 100 )); then break; fi
+                if (( page >= 50 )); then echo "::warning::Read only the first ${page} pages"; break; fi
+                page=$(( page + 1 ))
+              done
+              jq -s --arg k "$2" 'if $k == "" then add // []
+                                  else {($k): (map(.[$k] // []) | add // [])} end' "${dir}"/*.json \
+                || { rm -rf "$dir"; return 1; }
+              rm -rf "$dir"
+            }
+            # Reads this commit's check runs and workflow runs, and the check
+            # suites of this workflow's own runs (OWN). This run is looked up by
+            # its id: a pull_request_target run may be listed under the base
+            # branch's commit rather than this one. Fails if any of it cannot be
+            # read. The answers are large, so they go through files: a JSON value
+            # that big cannot be passed to jq on its command line.
             CR_FILE="$RUNNER_TEMP/check-runs.json"
             WR_FILE="$RUNNER_TEMP/workflow-runs.json"
             CHK="$RUNNER_TEMP/checks.json"
+            SELF=""
             read_checks() {
-              gh_get "$CR" > "$CR_FILE" || return 1
-              gh_get "$WR" > "$WR_FILE" || return 1
-              OWN=$(jq -c --argjson id "$GITHUB_RUN_ID" \
-                '[.workflow_runs[]? | select(.id == $id) | .workflow_id] as $wf
-                 | [.workflow_runs[]? | select(.workflow_id == $wf[0]) | .check_suite_id]' "$WR_FILE") || return 1
-              [[ -n "$OWN" && "$OWN" != "[]" ]]
+              if [[ -z "$SELF" ]]; then
+                SELF=$(gh_get "${API}/actions/runs/${GITHUB_RUN_ID}" \
+                       | jq -ce '{wf: .workflow_id, suite: .check_suite_id}') || { SELF=""; return 1; }
+              fi
+              get_all "$CR" check_runs > "$CR_FILE" || return 1
+              get_all "$WR" workflow_runs > "$WR_FILE" || return 1
+              OWN=$(jq -c --argjson me "$SELF" \
+                '[.workflow_runs[] | select(.workflow_id == $me.wf) | .check_suite_id] + [$me.suite]
+                 | unique' "$WR_FILE") || return 1
             }
             # A pull request whose approval wait ran out carries this label. The
             # scheduled re-run job re-runs its board tests once it is approved.
@@ -146,6 +170,8 @@ jobs:
               if ! mark POST "${API}/issues/${PR_NUMBER}/labels" -d "{\"labels\":[\"${WAIT_LABEL}\"]}"; then
                 echo "::warning::Could not add the ${WAIT_LABEL} label"
                 next="Once they are approved, re-run this workflow (Re-run all jobs) or push again."
+              else
+                touch "$RUNNER_TEMP/ci-awaiting-approval"
               fi
               skip "Board tests were not run because ${why}. ${next}"
             }
@@ -257,24 +283,44 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -uo pipefail
-          if [[ -f "$RUNNER_TEMP/ci-skip-quiet" ]]; then
-            echo "Skipped because another check failed; that check shows on the pull request, so no comment."
-            exit 0
-          fi
           MARKER='<!-- zephyr-board-ci -->'
           API="https://api.github.com/repos/${REPO}"
-          DETAIL=$(cat "$RUNNER_TEMP/ci-skip-reason" 2>/dev/null \
-                   || echo "Board tests were not run because waiting for the other checks failed. See the workflow run.")
-          BODY=$(printf '%s\n## :fast_forward: Board tests skipped\n\nCommit `%s`\n\n%s\n\n[Workflow run](%s)\n' \
-                   "$MARKER" "${PR_SHA:0:12}" "$DETAIL" "$RUN_URL")
-          JSON=$(jq -n --arg b "$BODY" '{body:$b}')
-
+          # Every page of the comments: a busy pull request has more than 100.
+          comments() {
+            local dir page=1 n
+            dir=$(mktemp -d -p "$RUNNER_TEMP")
+            while (( page <= 50 )); do
+              curl -sf -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+                "${API}/issues/${PR_NUMBER}/comments?per_page=100&page=${page}" > "${dir}/${page}.json" || return 1
+              n=$(jq length "${dir}/${page}.json") || return 1
+              if (( n < 100 )); then break; fi
+              page=$(( page + 1 ))
+            done
+            jq -s 'add // []' "${dir}"/*.json
+          }
           # Same comment as the board results: update this workflow's own
           # comment if there is one, otherwise post a new one.
-          ID=$(curl -sf -H "Authorization: Bearer $GH_TOKEN" \
-                 "${API}/issues/${PR_NUMBER}/comments?per_page=100" \
-               | jq -r --arg m "$MARKER" \
-                   '[.[] | select(.user.type == "Bot" and (.body | startswith($m)))] | last | .id // empty')
+          ID=$(comments | jq -r --arg m "$MARKER" \
+                 '[.[] | select(.user.type == "Bot" and (.body | startswith($m)))] | last | .id // empty')
+          if [[ -f "$RUNNER_TEMP/ci-skip-quiet" ]]; then
+            # The failed check shows on the pull request, so no new comment. An
+            # earlier board result is replaced, so it is not read as this commit's.
+            if [[ -z "$ID" ]]; then
+              echo "Skipped because another check failed; it shows on the pull request, so no comment."
+              exit 0
+            fi
+            echo "Skipped because another check failed; replacing the earlier board result."
+          fi
+          DETAIL=$(cat "$RUNNER_TEMP/ci-skip-reason" 2>/dev/null \
+                   || echo "Board tests were not run because waiting for the other checks failed. See the workflow run.")
+          # The scheduled re-run job finds the run to re-run from this line.
+          RERUN=""
+          if [[ -f "$RUNNER_TEMP/ci-awaiting-approval" ]]; then
+            RERUN=$(printf '\n<!-- board-tests-run: %s %s -->' "$GITHUB_RUN_ID" "$PR_SHA")
+          fi
+          BODY=$(printf '%s%s\n## :fast_forward: Board tests skipped\n\nCommit `%s`\n\n%s\n\n[Workflow run](%s)\n' \
+                   "$MARKER" "$RERUN" "${PR_SHA:0:12}" "$DETAIL" "$RUN_URL")
+          JSON=$(jq -n --arg b "$BODY" '{body:$b}')
           if [[ -n "$ID" ]] && curl -sf -o /dev/null -X PATCH -H "Authorization: Bearer $GH_TOKEN" \
                -H "Accept: application/vnd.github+json" "${API}/issues/comments/${ID}" -d "$JSON"; then
             echo "Updated comment ${ID}"
@@ -633,10 +679,21 @@ jobs:
           # check, a pull request author could post a comment carrying the
           # marker and have later runs overwrite theirs - or fail to post at
           # all when the update is refused.
-          ID=$(curl -sf -H "Authorization: Bearer $GH_TOKEN" \
-                 "${API}/issues/${PR_NUMBER}/comments?per_page=100" \
-               | jq -r --arg m "$MARKER" \
-                   '[.[] | select(.user.type == "Bot" and (.body | startswith($m)))] | last | .id // empty')
+          # Every page of the comments: a busy pull request has more than 100.
+          comments() {
+            local dir page=1 n
+            dir=$(mktemp -d -p "$RUNNER_TEMP")
+            while (( page <= 50 )); do
+              curl -sf -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+                "${API}/issues/${PR_NUMBER}/comments?per_page=100&page=${page}" > "${dir}/${page}.json" || return 1
+              n=$(jq length "${dir}/${page}.json") || return 1
+              if (( n < 100 )); then break; fi
+              page=$(( page + 1 ))
+            done
+            jq -s 'add // []' "${dir}"/*.json
+          }
+          ID=$(comments | jq -r --arg m "$MARKER" \
+                 '[.[] | select(.user.type == "Bot" and (.body | startswith($m)))] | last | .id // empty')
 
           post_new() {
             curl -sf -o /dev/null -X POST -H "Authorization: Bearer $GH_TOKEN" \
@@ -889,6 +946,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       actions: write
+      checks: read
       pull-requests: write
     env:
       GH_TOKEN: ${{ github.token }}
@@ -903,12 +961,33 @@ jobs:
           gh_api() {
             curl -sf -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$@"
           }
+          # Every page of a GitHub list (100 per page), merged into one answer
+          # of the same shape. $2 is the list's field, or empty for a bare list.
+          get_all() {
+            local dir page=1 n
+            dir=$(mktemp -d -p "$RUNNER_TEMP")
+            while :; do
+              gh_api "${1}&page=${page}" > "${dir}/${page}.json" || { rm -rf "$dir"; return 1; }
+              n=$(jq --arg k "$2" 'if $k == "" then length else (.[$k] // []) | length end' \
+                    "${dir}/${page}.json") || { rm -rf "$dir"; return 1; }
+              if (( n < 100 )); then break; fi
+              if (( page >= 50 )); then echo "::warning::Read only the first ${page} pages"; break; fi
+              page=$(( page + 1 ))
+            done
+            jq -s --arg k "$2" 'if $k == "" then add // []
+                                else {($k): (map(.[$k] // []) | add // [])} end' "${dir}"/*.json \
+              || { rm -rf "$dir"; return 1; }
+            rm -rf "$dir"
+          }
+          RUNS="$RUNNER_TEMP/runs.json"
+          CHECKS="$RUNNER_TEMP/checks.json"
+          COMMENTS="$RUNNER_TEMP/comments.json"
           if ! OWN_WF=$(gh_api "${API}/actions/runs/${GITHUB_RUN_ID}" | jq -er '.workflow_id'); then
             echo "::warning::Could not read this run from GitHub; trying again next time"
             exit 0
           fi
-          if ! PRS=$(gh_api "${API}/issues?state=open&labels=${WAIT_LABEL}&per_page=100" \
-                     | jq -er '[.[] | select(.pull_request) | .number] | .[]'); then
+          if ! PRS=$(get_all "${API}/pulls?state=open&per_page=100" "" \
+                     | jq -er --arg l "$WAIT_LABEL" '[.[] | select(any(.labels[]?; .name == $l)) | .number] | .[]'); then
             echo "No pull request is waiting for approval."
             exit 0
           fi
@@ -918,20 +997,19 @@ jobs:
           fi
           for n in $PRS; do
             if ! sha=$(gh_api "${API}/pulls/${n}" | jq -er '.head.sha') \
-               || ! runs=$(gh_api "${API}/actions/runs?head_sha=${sha}&per_page=100") \
-               || ! checks=$(gh_api "${API}/commits/${sha}/check-runs?per_page=100"); then
+               || ! get_all "${API}/actions/runs?head_sha=${sha}&per_page=100" workflow_runs > "$RUNS" \
+               || ! get_all "${API}/commits/${sha}/check-runs?per_page=100" check_runs > "$CHECKS" \
+               || ! get_all "${API}/issues/${n}/comments?per_page=100" "" > "$COMMENTS"; then
               echo "PR #$n: could not be read; trying again next time"
               continue
             fi
             # Anything still waiting for someone to approve it, counted the same
             # way as the gate does: other workflows' newest runs and check runs.
-            if ! waiting=$(jq -n --argjson me "$OWN_WF" --argjson R "$(echo "$runs" | jq -c '[.workflow_runs[]?
-                             | {id, workflow_id, status, conclusion}]' 2>/dev/null)" \
-                           --argjson C "$(echo "$checks" | jq -c '[.check_runs[]? | {conclusion}]' 2>/dev/null)" '
-                  ([$R[] | select(.workflow_id != $me)] | group_by(.workflow_id) | map(max_by(.id))
+            if ! waiting=$(jq -n --argjson me "$OWN_WF" --slurpfile R "$RUNS" --slurpfile C "$CHECKS" '
+                  ([$R[0].workflow_runs[] | select(.workflow_id != $me)] | group_by(.workflow_id) | map(max_by(.id))
                    | map(select(.status == "waiting" or .status == "action_required"
                                 or .conclusion == "action_required")) | length)
-                  + ([$C[] | select(.conclusion == "action_required")] | length)' 2>/dev/null) \
+                  + ([$C[0].check_runs[] | select(.conclusion == "action_required")] | length)') \
                || [[ ! "$waiting" =~ ^[0-9]+$ ]]; then
               echo "PR #$n: could not be read; trying again next time"
               continue
@@ -940,20 +1018,30 @@ jobs:
               echo "PR #$n: still waiting for approval"
               continue
             fi
-            # Approved: re-run this workflow's newest pull request run on that
-            # commit. Its gate then waits for the checks to finish, as usual.
-            board=$(echo "$runs" | jq -c --argjson me "$OWN_WF" \
-              '[.workflow_runs[]? | select(.workflow_id == $me and .event == "pull_request_target")]
-               | max_by(.id) // empty') || board=""
-            if [[ -n "$board" && "$(echo "$board" | jq -r '.status')" == "completed" ]]; then
-              id=$(echo "$board" | jq -r '.id')
-              if ! gh_api -o /dev/null -X POST "${API}/actions/runs/${id}/rerun"; then
+            # Approved: re-run the run that gave up waiting. Its gate then waits
+            # for the checks to finish, as usual. That run wrote its id into this
+            # workflow's comment: a pull_request_target run may be listed under
+            # the base branch's commit, so it cannot be found from this one.
+            run=$(jq -r --arg sha "$sha" '[.[] | select(.user.type == "Bot") | .body
+                    | select(startswith("<!-- zephyr-board-ci -->"))
+                    | capture("<!-- board-tests-run: (?<id>[0-9]+) (?<sha>[0-9a-f]{40}) -->")
+                    | select(.sha == $sha) | .id] | last // empty' "$COMMENTS") || run=""
+            if [[ -z "$run" ]]; then
+              echo "::warning::PR #$n: approved, but the board run to re-run is not recorded; re-run it by hand (Re-run all jobs) or push again"
+              continue
+            fi
+            if ! status=$(gh_api "${API}/actions/runs/${run}" | jq -er '.status'); then
+              echo "PR #$n: could not read run ${run}; trying again next time"
+              continue
+            fi
+            if [[ "$status" == "completed" ]]; then
+              if ! gh_api -o /dev/null -X POST "${API}/actions/runs/${run}/rerun"; then
                 echo "::warning::PR #$n: could not re-run its board tests; trying again next time"
                 continue
               fi
               echo "PR #$n: approved; board tests re-run"
             else
-              echo "PR #$n: approved; its board tests are already running or start on the next push"
+              echo "PR #$n: approved; its board tests are already running"
             fi
             gh_api -o /dev/null -X DELETE "${API}/issues/${n}/labels/${WAIT_LABEL}" \
               || echo "::warning::PR #$n: could not remove the ${WAIT_LABEL} label"

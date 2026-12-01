@@ -1,0 +1,104 @@
+name: Build TI platforms (twister)
+
+# Build-only twister run for the AM13, MSPM0/MSPM33 and Sitara platforms
+# supported by the TI SDK. Nothing is flashed or executed.
+
+on:
+  push:
+    branches:
+      - v*-ti
+      - v*-ti-next
+  pull_request:
+    branches:
+      - v*-ti
+      - v*-ti-next
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 720
+    strategy:
+      fail-fast: false
+      matrix:
+        platform:
+          - lp_am13e230
+          - lp_mspm0g3507
+          - lp_mspm0g3519
+          - lp_mspm0l2228
+          - lp_mspm33c321a
+          - am62l_evm/am62l3/a53
+    name: build (${{ matrix.platform }})
+    steps:
+      # The workspace comes from the ti-zephyr "next" manifest (module
+      # revisions, zephyr base). Only the zephyr repo is then switched to
+      # the revision under test.
+      - name: Checkout ti-zephyr
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          repository: TexasInstruments/ti-zephyr
+          ref: next
+          path: ti-zephyr
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: 3.12
+
+      - name: Setup Zephyr project
+        uses: zephyrproject-rtos/action-zephyr-setup@360ff9b36e58499d9eb28015cdcde7ca03a5b04d # v1.0.12
+        with:
+          app-path: ti-zephyr
+          toolchains: aarch64-zephyr-elf:arm-zephyr-eabi
+          ccache-cache-key: ti-${{ matrix.platform }}
+
+      - name: Checkout zephyr revision under test
+        working-directory: zephyr
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.sha }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            # merge result of the PR and its base branch
+            git fetch "$REPO_URL" "refs/pull/${PR_NUMBER}/merge"
+          else
+            git fetch "$REPO_URL" "$SHA"
+          fi
+          git checkout --detach FETCH_HEAD
+          git log --oneline -1
+
+      - name: Build with twister
+        working-directory: zephyr
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          west twister \
+              -p "$PLATFORM" \
+              --build-only \
+              --runtime-artifact-cleanup \
+              --force-color \
+              --inline-logs \
+              -T samples \
+              -T tests \
+              -v
+
+      - name: Upload artifacts
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: twister-${{ strategy.job-index }}
+          if-no-files-found: ignore
+          path: |
+            zephyr/twister-out/twister.log
+            zephyr/twister-out/twister.json
+            zephyr/twister-out/**/build.log

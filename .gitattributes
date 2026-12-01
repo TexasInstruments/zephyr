@@ -11,3 +11,4 @@
 # language statistics.
 *.pat linguist-generated
 *.svg linguist-generated
+#test-pr

@@ -32,8 +32,6 @@ env:
 jobs:
   build:
     name: Jenkins build (${{ matrix.platform }})
-    # only for people who can push to the repository, Jenkins runs the pull request code
-    if: contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)
     runs-on: [self-hosted, Linux, X64]          # the self-hosted runner that can reach Jenkins
     timeout-minutes: 720
     strategy:

@@ -1,0 +1,218 @@
+name: Build TI platforms (Jenkins)
+
+# Starts the zsod_utils_twister_build Jenkins job for each platform on the
+# pull request and waits for it. Same build-only twister run as
+# ti_platforms_build.yaml, on the internal Jenkins nodes. The result comes back
+# as one check per platform and one comment on the pull request.
+#
+# The EPSW_JENKINS_* secrets are for jenkins-epsw.itg.ti.com, where this job
+# lives. The JENKINS_* secrets of zephyr-board-ci.yml are for another Jenkins.
+
+on:
+  # pull_request_target: the Jenkins secrets are not available to pull requests
+  # from forks. Nothing from the pull request is checked out or run here;
+  # Jenkins fetches refs/pull/<n>/merge itself.
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+    branches:
+      - v*-ti
+      - v*-ti-next
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  JENKINS_JOB: zsod_utils_twister_build
+
+jobs:
+  build:
+    name: Jenkins build (${{ matrix.platform }})
+    # only for people who can push to the repository, Jenkins runs the pull request code
+    if: contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)
+    runs-on: [self-hosted, Linux, X64]          # the self-hosted runner that can reach Jenkins
+    timeout-minutes: 720
+    strategy:
+      fail-fast: false
+      matrix:
+        platform:
+          - lp_am13e230
+          - lp_mspm0g3507
+          - lp_mspm0g3519
+          - lp_mspm0l2228
+          - lp_mspm33c321a
+          - am62l_evm/am62l3/a53
+    env:
+      SECRET_URL: ${{ secrets.EPSW_JENKINS_URL }}
+      JENKINS_USER: ${{ secrets.EPSW_JENKINS_USER }}
+      JENKINS_TOKEN: ${{ secrets.EPSW_JENKINS_TOKEN }}
+      PLATFORM: ${{ matrix.platform }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+    steps:
+      - name: Run the Jenkins build and wait for it
+        shell: bash
+        run: |
+          set -uo pipefail
+          cd "$RUNNER_TEMP"
+
+          # leave an outcome behind for the comment job, whatever happens
+          RESULT="ERROR"
+          BUILD_URL=""
+          finish() {
+            printf '%s\n%s\n' "$RESULT" "$BUILD_URL" > "$RUNNER_TEMP/result.txt"
+          }
+          trap finish EXIT
+
+          [[ -n "${SECRET_URL:-}" ]] || { echo "ERROR: the EPSW_JENKINS_URL secret is not set"; exit 1; }
+          [[ "$PR_NUMBER" =~ ^[0-9]+$ ]] || { echo "ERROR: invalid PR number"; exit 1; }
+          echo "::add-mask::$SECRET_URL"
+          URL="${SECRET_URL%/}"
+          H="${URL#*://}"; H="${H%%/*}"; H="${H%%:*}"
+
+          # Jenkins is internal and the site proxy intercepts its TLS, so these
+          # calls bypass the proxy. Credentials go in a file, not on the
+          # command line (visible in the process list of the shared host).
+          JOPTS="--noproxy $H"
+          NETRC=$(mktemp); chmod 600 "$NETRC"
+          printf 'machine %s login %s password %s\n' "$H" "$JENKINS_USER" "$JENKINS_TOKEN" > "$NETRC"
+          JOPTS="$JOPTS --netrc-file $NETRC"
+          trap 'rm -f "$NETRC"; finish' EXIT
+
+          # the CSRF crumb is tied to the session, so crumb and build share a cookie jar
+          jar=$(mktemp)
+          json=$(curl -sf $JOPTS -c "$jar" "${URL}/crumbIssuer/api/json" || true)
+          field=$(echo "$json" | jq -r '.crumbRequestField // empty' 2>/dev/null || true)
+          crumb=$(echo "$json" | jq -r '.crumb // empty' 2>/dev/null || true)
+          hdrs=$(mktemp)
+          code=$(curl -s $JOPTS -o /dev/null -D "$hdrs" -w '%{http_code}' -X POST -b "$jar" -c "$jar" \
+            ${field:+-H "$field: $crumb"} --get \
+            --data-urlencode "PLATFORM=${PLATFORM}" --data-urlencode "PR_NUMBER=${PR_NUMBER}" \
+            "${URL}/job/${JENKINS_JOB}/buildWithParameters")
+          rm -f "$jar"
+          if [[ "$code" != "201" ]]; then
+            echo "ERROR: Jenkins refused the build request (HTTP $code). Check the credentials and Job/Build on ${JENKINS_JOB}."
+            exit 1
+          fi
+          QUEUE=$(grep -i '^location:' "$hdrs" | tr -d '\r' | awk '{print $2}')
+          echo "Queued: $QUEUE"
+
+          # queue item -> build url
+          for _ in $(seq 1 120); do
+            BUILD_URL=$(curl -sf $JOPTS "${QUEUE}api/json" | jq -r '.executable.url // empty') || BUILD_URL=""
+            [[ -n "$BUILD_URL" ]] && break
+            sleep 15
+          done
+          [[ -n "$BUILD_URL" ]] || { RESULT="TIMEOUT"; echo "ERROR: the build did not start within 30 minutes"; exit 1; }
+          echo "Jenkins build: $BUILD_URL"
+          # lets the cancel step stop this build
+          printf '%s' "$BUILD_URL" > "$RUNNER_TEMP/build-url"
+          echo "[Jenkins build](${BUILD_URL}console)" >> "$GITHUB_STEP_SUMMARY"
+
+          # wait for it, 12 hours at most
+          for _ in $(seq 1 1440); do
+            b=$(curl -sf $JOPTS "${BUILD_URL}api/json?tree=building,result") || b=""
+            if [[ -n "$b" && "$(echo "$b" | jq -r .building)" == "false" ]]; then
+              RESULT=$(echo "$b" | jq -r '.result // "ERROR"')
+              echo "Jenkins result: $RESULT"
+              curl -sf $JOPTS "${BUILD_URL}consoleText" \
+                | grep -E 'configurations passed|ERROR +Build failure' | tail -20 || true
+              [[ "$RESULT" == "SUCCESS" ]]
+              exit
+            fi
+            sleep 30
+          done
+          RESULT="TIMEOUT"
+          echo "ERROR: the Jenkins build did not finish in 12 hours"
+          exit 1
+
+      - name: Stop the Jenkins build when this run is cancelled
+        if: cancelled()
+        shell: bash
+        run: |
+          [[ -s "$RUNNER_TEMP/build-url" ]] || exit 0
+          BUILD_URL=$(cat "$RUNNER_TEMP/build-url")
+          URL="${SECRET_URL%/}"; H="${URL#*://}"; H="${H%%/*}"; H="${H%%:*}"
+          NETRC=$(mktemp); chmod 600 "$NETRC"
+          trap 'rm -f "$NETRC"' EXIT
+          printf 'machine %s login %s password %s\n' "$H" "$JENKINS_USER" "$JENKINS_TOKEN" > "$NETRC"
+          jar=$(mktemp)
+          json=$(curl -sf --noproxy "$H" --netrc-file "$NETRC" -c "$jar" "${URL}/crumbIssuer/api/json" || true)
+          field=$(echo "$json" | jq -r '.crumbRequestField // empty' 2>/dev/null || true)
+          crumb=$(echo "$json" | jq -r '.crumb // empty' 2>/dev/null || true)
+          curl -s --noproxy "$H" --netrc-file "$NETRC" -o /dev/null -X POST -b "$jar" \
+            ${field:+-H "$field: $crumb"} "${BUILD_URL}stop" && echo "Stopped ${BUILD_URL}"
+          rm -f "$jar"
+
+      - name: Save the result for the comment
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          { echo "$PLATFORM"; cat "$RUNNER_TEMP/result.txt" 2>/dev/null || printf 'ERROR\n\n'; } \
+            > "$RUNNER_TEMP/out/result.txt"
+          echo "ARTIFACT=result-${PLATFORM//\//_}" >> "$GITHUB_ENV"
+
+      - name: Upload the result
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: ${{ env.ARTIFACT }}
+          path: ${{ runner.temp }}/out/result.txt
+
+  comment:
+    name: Comment the Jenkins results on the pull request
+    needs: build
+    if: always() && needs.build.result != 'skipped'
+    runs-on: ubuntu-24.04
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Download the results
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: result-*
+          path: results
+
+      - name: Comment on the pull request
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -uo pipefail
+          MARKER='<!-- ti-platforms-jenkins -->'
+          API="https://api.github.com/repos/${REPO}"
+
+          ROWS=""
+          for f in results/*/result.txt; do
+            [[ -f "$f" ]] || continue
+            P=$(sed -n 1p "$f"); R=$(sed -n 2p "$f"); B=$(sed -n 3p "$f")
+            case "$R" in SUCCESS) I=":white_check_mark:" ;; FAILURE|UNSTABLE) I=":x:" ;; *) I=":warning:" ;; esac
+            L="-"; [[ -n "$B" ]] && L="[build](${B}console)"
+            ROWS+=$(printf '| %s | %s %s | %s |\n' "$P" "$I" "$R" "$L")$'\n'
+          done
+          [[ -n "$ROWS" ]] || ROWS=$'| - | no result | - |\n'
+
+          BODY=$(printf '%s\n## Jenkins build of the TI platforms\n\nCommit `%s`\n\n| Platform | Result | Jenkins |\n| --- | --- | --- |\n%s\n[Workflow run](%s)\n' \
+                   "$MARKER" "${PR_SHA:0:12}" "$ROWS" "$RUN_URL")
+
+          # one comment per pull request, updated in place; only a comment of this bot
+          ID=$(curl -sf -H "Authorization: Bearer $GH_TOKEN" \
+                 "${API}/issues/${PR_NUMBER}/comments?per_page=100" \
+               | jq -r --arg m "$MARKER" \
+                   '[.[] | select(.user.type == "Bot" and (.body | startswith($m)))] | last | .id // empty')
+          if [[ -n "$ID" ]]; then
+            curl -sf -o /dev/null -X PATCH -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" "${API}/issues/comments/${ID}" \
+              -d "$(jq -n --arg b "$BODY" '{body:$b}')" && echo "Updated comment ${ID}"
+          else
+            curl -sf -o /dev/null -X POST -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" "${API}/issues/${PR_NUMBER}/comments" \
+              -d "$(jq -n --arg b "$BODY" '{body:$b}')" && echo "Posted a comment"
+          fi

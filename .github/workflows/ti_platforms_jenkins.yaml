@@ -9,10 +9,11 @@ name: Build TI platforms (Jenkins)
 # lives. The JENKINS_* secrets of zephyr-board-ci.yml are for another Jenkins.
 
 on:
-  # pull_request_target: the Jenkins secrets are not available to pull requests
-  # from forks. Nothing from the pull request is checked out or run here;
-  # Jenkins fetches refs/pull/<n>/merge itself.
-  pull_request_target:
+  # TEST ONLY: pull_request reads this file from the pull request itself, so it
+  # can run before the file is on the default branch. Switch back to
+  # pull_request_target for the real branches (the secrets are not available to
+  # pull requests from forks with pull_request).
+  pull_request:
     types: [opened, synchronize, reopened]
     branches:
       - v*-ti

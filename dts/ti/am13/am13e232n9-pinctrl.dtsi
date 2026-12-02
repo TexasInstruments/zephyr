@@ -1,0 +1,60 @@
+/*
+ * Copyright (c) 2026 Texas Instruments Incorporated
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+#include <ti/am13/am13e2x-pinctrl.dtsi>
+
+&pinctrl {
+	/* PD16 */
+	/omit-if-no-ref/ analog_pd16: analog_pd16 {
+		pinmux = <MSP_PINMUX(113, 0)>;
+	};
+
+	/omit-if-no-ref/ gpio_pd16: gpio_pd16 {
+		pinmux = <MSP_PINMUX(113, 1)>;
+	};
+
+	/omit-if-no-ref/ epwm3_1a_pd16: epwm3_1a_pd16 {
+		pinmux = <MSP_PINMUX(113, 2)>;
+	};
+
+	/omit-if-no-ref/ epwm4_1a_pd16: epwm4_1a_pd16 {
+		pinmux = <MSP_PINMUX(113, 3)>;
+	};
+
+	/omit-if-no-ref/ mcpwm1_1a_pd16: mcpwm1_1a_pd16 {
+		pinmux = <MSP_PINMUX(113, 4)>;
+	};
+
+	/omit-if-no-ref/ mcpwm1_3a_pd16: mcpwm1_3a_pd16 {
+		pinmux = <MSP_PINMUX(113, 5)>;
+	};
+
+	/omit-if-no-ref/ mcpwm2_2a_pd16: mcpwm2_2a_pd16 {
+		pinmux = <MSP_PINMUX(113, 6)>;
+	};
+
+	/omit-if-no-ref/ uc2_rx_scl_pd16: uc2_rx_scl_pd16 {
+		pinmux = <MSP_PINMUX(113, 7)>;
+	};
+
+	/omit-if-no-ref/ uc4_rx_scl_sclk_pd16: uc4_rx_scl_sclk_pd16 {
+		pinmux = <MSP_PINMUX(113, 8)>;
+		input-enable;
+	};
+
+	/omit-if-no-ref/ uc1_cts_cs0_pd16: uc1_cts_cs0_pd16 {
+		pinmux = <MSP_PINMUX(113, 9)>;
+	};
+
+	/omit-if-no-ref/ esc_rx1_data3_pd16: esc_rx1_data3_pd16 {
+		pinmux = <MSP_PINMUX(113, 14)>;
+		input-enable;
+	};
+
+	/omit-if-no-ref/ outputxbar7_pd16: outputxbar7_pd16 {
+		pinmux = <MSP_PINMUX(113, 16)>;
+	};
+};

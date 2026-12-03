@@ -148,7 +148,7 @@
 		     &spi0_miso_sleep
 		     &spi0_cs_sleep>;
 	pinctrl-names = "default", "sleep";
-	cs-gpios = <&gpio0 7 GPIO_ACTIVE_LOW>;
+	cs-gpios = <&gpio0 19 GPIO_ACTIVE_LOW>;
 
 	mx25r80: mx25r8035f@0 {
 		compatible = "jedec,spi-nor";

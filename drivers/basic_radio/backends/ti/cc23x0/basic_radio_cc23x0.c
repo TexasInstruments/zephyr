@@ -606,6 +606,10 @@ static void rx_callback(RCL_Command *cmd, LRF_Events lrf_evt, RCL_Events rcl_evt
 	}
 
 	if (rcl_evt.lastCmdDone) {
+		if (status_to_errno(cmd->status) == -ENOBUFS) {
+			data->rx_overflow_count++;
+		}
+
 		op_done(data, BASIC_RADIO_EVT_RX_DONE, cmd->status);
 	}
 }
@@ -662,29 +666,37 @@ static void rx_entry_report(struct basic_radio_cc23x0_data *data, RCL_Buffer_Dat
 	data->cb(basic_radio_cc23x0_dev, &evt, data->user_data);
 }
 
+/* Clear the drained buffers and hand them back to RX */
+static void rx_buffers_recycle(List_List *consumed)
+{
+	RCL_MultiBuffer *mb;
+
+	while ((mb = RCL_MultiBuffer_get(consumed)) != NULL) {
+		RCL_MultiBuffer_clear(mb);
+		RCL_MultiBuffer_put(&rx_cmd.rxBuffers, mb);
+	}
+}
+
 /*
- * Report every stored packet, then hand the drained buffers back to RX.
- * RCL keeps the RSSI and timestamp of the last received packet only, so
- * when several packets are drained at once, the earlier ones report them
- * as unknown. Drained buffers stay valid until they are put back, so each
- * entry is reported once the next one is known.
+ * Report every stored packet. RCL keeps the RSSI and timestamp of the last
+ * received packet only, so a packet followed by another stored one reports
+ * them as unknown.
+ *
+ * RCL moves a buffer to the consumed list as soon as its last entry is
+ * taken. The buffer goes back to RX right after that entry is reported,
+ * not at the end of the drain: packets keep arriving while the callback
+ * runs, and RCL ends the reception when it finds no free buffer.
  */
 static void rx_entries_report(struct basic_radio_cc23x0_data *data)
 {
 	List_List consumed = {0};
-	RCL_Buffer_DataEntry *entry = RCL_MultiBuffer_RxEntry_get(&rx_cmd.rxBuffers, &consumed);
-	RCL_Buffer_DataEntry *next;
-	RCL_MultiBuffer *mb;
+	RCL_Buffer_DataEntry *entry;
 
-	while (entry != NULL) {
-		next = RCL_MultiBuffer_RxEntry_get(&rx_cmd.rxBuffers, &consumed);
-		rx_entry_report(data, entry, next == NULL);
-		entry = next;
-	}
+	while ((entry = RCL_MultiBuffer_RxEntry_get(&rx_cmd.rxBuffers, &consumed)) != NULL) {
+		bool is_last = RCL_MultiBuffer_RxEntry_isEmpty(&rx_cmd.rxBuffers);
 
-	while ((mb = RCL_MultiBuffer_get(&consumed)) != NULL) {
-		RCL_MultiBuffer_clear(mb);
-		RCL_MultiBuffer_put(&rx_cmd.rxBuffers, mb);
+		rx_entry_report(data, entry, is_last);
+		rx_buffers_recycle(&consumed);
 	}
 }
 
@@ -721,6 +733,16 @@ static int status_to_errno(RCL_CommandStatus status)
 	if ((status == RCL_CommandStatus_RejectedStart) ||
 	    (status == RCL_CommandStatus_Error_StartTooLate)) {
 		return -ETIME;
+	}
+
+	/*
+	 * RX found no free buffer (the generic handler reports it as buffer
+	 * corruption) or the RX FIFO overflowed: packets came in faster than
+	 * they were drained.
+	 */
+	if ((status == RCL_CommandStatus_Error_RxBufferCorruption) ||
+	    (status == RCL_CommandStatus_Error_RxFifo)) {
+		return -ENOBUFS;
 	}
 
 	return -EIO;

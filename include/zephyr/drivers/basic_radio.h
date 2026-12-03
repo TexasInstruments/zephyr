@@ -200,11 +200,19 @@ struct basic_radio_evt {
 /**
  * @brief Event callback.
  *
- * The callback may run in interrupt context and must not block. @p evt and
- * the payload it points to are valid only until the callback returns; copy
- * what is needed later. The final event of an operation (TX_DONE, RX_DONE,
- * TONE_DONE) is reported after the radio is idle, so the callback can start
- * the next operation.
+ * The callback may run in interrupt context, often at a high priority. It
+ * must not block, and it should return quickly: copy what is needed (for
+ * example into a k_msgq) and process it in a thread. Logging, printing or
+ * parsing packets in the callback delays other interrupts and threads.
+ *
+ * @p evt and the payload it points to are valid only until the callback
+ * returns; copy what is needed later. A backend may hold its RX buffer until
+ * the callback returns. If packets arrive faster than the callback handles
+ * them, the backend can run out of buffers and end the reception with
+ * BASIC_RADIO_EVT_RX_DONE and status -ENOBUFS.
+ *
+ * The final event of an operation (TX_DONE, RX_DONE, TONE_DONE) is reported
+ * after the radio is idle, so the callback can start the next operation.
  *
  * @param dev       Radio device.
  * @param evt       Event.
@@ -423,7 +431,15 @@ static inline int basic_radio_send_async(const struct device *dev, const uint8_t
  * @brief Start receiving asynchronously.
  *
  * @p cb is called with BASIC_RADIO_EVT_RX_PKT for each received packet and
- * with BASIC_RADIO_EVT_RX_DONE when reception stops.
+ * with BASIC_RADIO_EVT_RX_DONE when reception stops. The status of
+ * BASIC_RADIO_EVT_RX_DONE is:
+ * - 0: reception ended normally (for example a one-shot reception).
+ * - -ECANCELED: reception was stopped with basic_radio_stop().
+ * - -ETIME: the scheduled start time was missed.
+ * - -ENOBUFS: the backend ran out of RX buffer space because packets came
+ *   in faster than they were handled; keep the callback short (see
+ *   basic_radio_callback_t) and start reception again.
+ * - -EIO: other radio error.
  *
  * @param dev       Radio device.
  * @param params    Per-operation parameters, or NULL.

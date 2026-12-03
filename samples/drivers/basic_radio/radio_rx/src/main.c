@@ -4,11 +4,14 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+#include <string.h>
+
 #include <zephyr/device.h>
 #include <zephyr/drivers/gpio.h>
 #include <zephyr/drivers/basic_radio.h>
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
+#include <zephyr/sys/atomic.h>
 
 LOG_MODULE_REGISTER(basic_radio_rx, LOG_LEVEL_INF);
 
@@ -19,11 +22,40 @@ static const struct device *const rf_dev = DEVICE_DT_GET(BASIC_RADIO_NODE);
 #define LED0_NODE DT_ALIAS(led0)
 static const struct gpio_dt_spec led = GPIO_DT_SPEC_GET(LED0_NODE, gpios);
 
-#define RX_BUF_LEN 255
+#define RX_BUF_LEN   255
+#define RX_QUEUE_LEN 8
 
-static uint8_t rx_buf[RX_BUF_LEN];
-static uint32_t cnt;
+/* A received packet, copied out of the radio buffer by the callback */
+struct rx_pkt {
+	uint64_t timestamp_us;
+	uint16_t len;
+	int8_t rssi;
+	uint8_t data[RX_BUF_LEN];
+};
 
+K_MSGQ_DEFINE(rx_queue, sizeof(struct rx_pkt), RX_QUEUE_LEN, 4);
+
+/*
+ * Staging copy for k_msgq_put(). Static rather than on the stack, which may
+ * be the interrupt stack; the callback never runs concurrently with itself.
+ */
+static struct rx_pkt rx_scratch;
+
+/* Given by the callback whenever main() has something to do */
+static K_SEM_DEFINE(rx_wake, 0, K_SEM_MAX_LIMIT);
+
+/* Packets the callback could not queue because main() fell behind */
+static atomic_t rx_dropped;
+
+/* Set by the callback when reception ends, with its status */
+static atomic_t rx_done;
+static int rx_done_status;
+
+/*
+ * The callback may run in interrupt context, and the radio holds its RX
+ * buffer until the callback returns. Only copy the packet and wake main();
+ * logging and processing happen there.
+ */
 static void rx_cb(const struct device *dev, const struct basic_radio_evt *evt, void *user_data)
 {
 	ARG_UNUSED(dev);
@@ -31,27 +63,46 @@ static void rx_cb(const struct device *dev, const struct basic_radio_evt *evt, v
 
 	switch (evt->type) {
 	case BASIC_RADIO_EVT_RX_PKT:
-		cnt++;
-		if (evt->info.rssi == BASIC_RADIO_RSSI_INVALID) {
-			LOG_INF("RX #%u: %u bytes at %llu us", cnt, evt->len,
-				(unsigned long long)evt->timestamp_us);
-		} else {
-			LOG_INF("RX #%u: %u bytes at %llu us RSSI=%d dBm", cnt, evt->len,
-				(unsigned long long)evt->timestamp_us, evt->info.rssi);
+		rx_scratch.timestamp_us = evt->timestamp_us;
+		rx_scratch.len = MIN(evt->len, RX_BUF_LEN);
+		rx_scratch.rssi = evt->info.rssi;
+		memcpy(rx_scratch.data, evt->data, rx_scratch.len);
+
+		if (k_msgq_put(&rx_queue, &rx_scratch, K_NO_WAIT) != 0) {
+			atomic_inc(&rx_dropped);
 		}
-		LOG_HEXDUMP_INF(evt->data, evt->len, "payload");
-		/* The callback may run in interrupt context: toggle, do not sleep */
-		gpio_pin_toggle_dt(&led);
+
+		k_sem_give(&rx_wake);
 		break;
 
 	case BASIC_RADIO_EVT_RX_DONE:
-		LOG_INF("RX done: %d", evt->status);
+		rx_done_status = evt->status;
+		atomic_set(&rx_done, 1);
+		k_sem_give(&rx_wake);
+		break;
+
+	default:
 		break;
 	}
 }
 
+static void rx_pkt_print(const struct rx_pkt *pkt, uint32_t cnt)
+{
+	if (pkt->rssi == BASIC_RADIO_RSSI_INVALID) {
+		LOG_INF("RX #%u: %u bytes at %llu us", cnt, pkt->len,
+			(unsigned long long)pkt->timestamp_us);
+	} else {
+		LOG_INF("RX #%u: %u bytes at %llu us RSSI=%d dBm", cnt, pkt->len,
+			(unsigned long long)pkt->timestamp_us, pkt->rssi);
+	}
+
+	LOG_HEXDUMP_INF(pkt->data, pkt->len, "payload");
+}
+
 int main(void)
 {
+	struct rx_pkt pkt;
+	uint32_t cnt = 0U;
 	int ret;
 
 	if (!device_is_ready(rf_dev)) {
@@ -105,15 +156,42 @@ int main(void)
 
 	LOG_INF("Listening for packets");
 	ret = basic_radio_recv_async(rf_dev, NULL, rx_cb, NULL);
-
 	if (ret != 0) {
 		LOG_ERR("recv_async failed: %d", ret);
 		return ret;
 	}
 
-	/* RX runs asynchronously, just sleep forever */
 	while (true) {
-		k_sleep(K_FOREVER);
+		k_sem_take(&rx_wake, K_FOREVER);
+
+		while (k_msgq_get(&rx_queue, &pkt, K_NO_WAIT) == 0) {
+			cnt++;
+			rx_pkt_print(&pkt, cnt);
+			gpio_pin_toggle_dt(&led);
+		}
+
+		atomic_val_t dropped = atomic_clear(&rx_dropped);
+
+		if (dropped != 0) {
+			LOG_WRN("%ld packets dropped: queue full", (long)dropped);
+		}
+
+		if (!atomic_cas(&rx_done, 1, 0)) {
+			continue;
+		}
+
+		/* Continuous reception ends only on stop or error: restart it */
+		if (rx_done_status == -ENOBUFS) {
+			LOG_WRN("RX ran out of buffers, restarting");
+		} else {
+			LOG_INF("RX done: %d, restarting", rx_done_status);
+		}
+
+		ret = basic_radio_recv_async(rf_dev, NULL, rx_cb, NULL);
+		if (ret != 0) {
+			LOG_ERR("recv_async failed: %d", ret);
+			return ret;
+		}
 	}
 
 	return 0;

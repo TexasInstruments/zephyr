@@ -81,6 +81,8 @@ struct basic_radio_cc23x0_data {
 	uint32_t rx_crc_err_count;
 	uint32_t sched_reject_count;
 	uint32_t cmd_started_count;
+	/* Receptions ended for lack of RX buffer space (-ENOBUFS) */
+	uint32_t rx_overflow_count;
 };
 
 #endif /* DRIVERS_BASIC_RADIO_BACKENDS_TI_CC23X0_BASIC_RADIO_CC23X0_H_ */

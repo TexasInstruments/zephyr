@@ -58,3 +58,14 @@ properties:
     type: boolean
     description: |
       Enables UNICOMMUART support.
+
+  dmas:
+    type: phandle-array
+    description: |
+      Optional DMA channels for the asynchronous API, as <&dma channel trigger>
+      entries named "tx" and "rx".
+
+  dma-names:
+    type: string-array
+    description: |
+      Names of the DMA channels: "tx", "rx".

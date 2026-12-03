@@ -6,6 +6,7 @@
 config ENTROPY_TI_LPF3_RADIO_NOISE_RNG
 	bool "TI SimpleLink LPF3 radio noise based Random Number Generator (RNG)"
 	select ENTROPY_HAS_DRIVER
+	select ENTROPY_NEEDS_PRNG
 	default y
 	depends on DT_HAS_TI_LPF3_RNG_ENABLED
 	depends on RCL_DRIVER

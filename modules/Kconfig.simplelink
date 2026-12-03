@@ -125,3 +125,11 @@ config SIMPLELINK_LPF3_TRACE_TIMESTAMP
 	help
 	  When timestamps are enabled, the log elements have timestamps
 	  associated with them.
+
+config SIMPLELINK_F3_RADIO_PHYS
+	bool
+	depends on RCL_DRIVER
+	help
+	  Build the certified PHY settings (LRF_Config) from hal_ti. Each
+	  PHY exports one LRF_config_<phy> symbol; unreferenced PHYs are
+	  removed at link time.

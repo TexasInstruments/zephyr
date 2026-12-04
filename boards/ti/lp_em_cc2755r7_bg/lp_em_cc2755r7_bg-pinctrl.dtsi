@@ -70,7 +70,7 @@
 	};
 
 	spi0_cs_default: spi0_cs_default {
-		pinmux = <7 DIO7_GPIO7>;
+		pinmux = <19 DIO19_GPIO19>;
 		input-enable;
 		input-schmitt-enable;
 		bias-disable;
@@ -98,14 +98,14 @@
 	};
 
 	spi0_cs_sleep: spi0_cs_sleep {
-		pinmux = <7 DIO7_GPIO7>;
+		pinmux = <19 DIO19_GPIO19>;
 		input-enable;
 		input-schmitt-enable;
 		bias-disable;
 	};
 
 	spi0_flash_cs: spi0_flash_cs {
-		pinmux = <7 DIO7_GPIO7>;
+		pinmux = <19 DIO19_GPIO19>;
 		bias-pull-up;
 	};
 

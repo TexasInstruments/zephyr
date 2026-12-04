@@ -1,0 +1,53 @@
+/*
+ * Copyright (c) 2026 Texas Instruments Incorporated
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+#include <zephyr/dt-bindings/pinctrl/cc13x4_cc26x4-pinctrl.h>
+
+/*
+ * UART1 (dut) receives what UART2 (dut_aux) transmits: connect DIO5 (UART2 TX)
+ * to DIO4 (UART1 RX) and DIO23 (UART1 RTS) to DIO24 (UART2 CTS). These are the
+ * same jumpers as for uart_async_dual.
+ */
+&pinctrl {
+	uart1_rts_default: uart1_rts_default {
+		pinmux = <23 IOC_PORT_MCU_UART1_RTS>;
+		bias-disable;
+	};
+
+	uart2_tx_default: uart2_tx_default {
+		pinmux = <5 IOC_PORT_MCU_UART2_TX>;
+		bias-disable;
+	};
+
+	/* CTS is active low: the pull-up holds TX off if RTS is not connected */
+	uart2_cts_default: uart2_cts_default {
+		pinmux = <24 IOC_PORT_MCU_UART2_CTS>;
+		bias-pull-up;
+		input-enable;
+	};
+};
+
+&dma0 {
+	status = "okay";
+};
+
+dut: &uart1 {
+	status = "okay";
+	current-speed = <115200>;
+	pinctrl-0 = <&uart1_rx_default &uart1_rts_default>;
+	pinctrl-names = "default";
+	dmas = <&dma0 6 0>, <&dma0 5 0>;
+	dma-names = "tx", "rx";
+};
+
+dut_aux: &uart2 {
+	status = "okay";
+	current-speed = <115200>;
+	pinctrl-0 = <&uart2_tx_default &uart2_cts_default>;
+	pinctrl-names = "default";
+	dmas = <&dma0 29 0>, <&dma0 28 0>;
+	dma-names = "tx", "rx";
+};

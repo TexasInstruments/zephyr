@@ -16,6 +16,8 @@ tests:
       - nrf9160dk/nrf9160
       - nrf52_bsim
       - xg24_rb4187c
+      - lp_em_cc1354p10_1
+      - lp_em_cc1354p10_6
   drivers.uart.async_dual.busy_sim:
     harness: ztest
     harness_config:

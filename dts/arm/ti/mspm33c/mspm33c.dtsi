@@ -343,6 +343,7 @@
 			reg = <0x40188000 0x2000>;
 			clocks = <&ckm MSPM0_CLOCK_MCLK_DIV_2>;
 			interrupts = <24 0>;
+			ti,clk-prescaler = <0>; /* No prescaler */
 			ti,clk-div = <1>;
 			status = "disabled";
 

@@ -305,6 +305,8 @@ jobs:
           done
 
           ROWS=""
+          # missing when the run was cancelled before the master finished
+          touch "$RUNNER_TEMP/platforms.txt"
           while read -r _ P R _; do
             [[ -n "${P:-}" ]] || continue
             case "$R" in SUCCESS) I=":white_check_mark:" ;; FAILURE|UNSTABLE) I=":x:" ;; *) I=":warning:" ;; esac

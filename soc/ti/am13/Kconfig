@@ -7,6 +7,7 @@
 if SOC_FAMILY_TI_AM13
 
 rsource "*/Kconfig"
+rsource "../mspm_am13/Kconfig"
 
 config MSPM0_PERIPH_STARTUP_DELAY
 	int

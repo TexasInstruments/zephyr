@@ -95,10 +95,20 @@ struct basic_radio_phy;
  *
  * Vendor-neutral PHYs that radios of different vendors implement
  * bit-exactly, so that they interoperate. basic_radio_phy_get_std()
- * returns the backend's PHY object for a profile. All profiles share:
+ * returns the backend's PHY object for a profile.
  *
- * - Modulation: 2-GFSK, BT = 0.5, modulation index 0.5 (deviation is a
- *   quarter of the bit rate).
+ * A profile defines the waveform and the frame format, not the band: the
+ * carrier frequency is a runtime parameter (basic_radio_config::frequency_hz)
+ * within the range of the radio, see basic_radio_caps. A backend provides
+ * the profiles its radio can transmit, in any of its bands, and returns
+ * -ENOTSUP for the others. Each profile names the bands it is meant for;
+ * the bit rate of a profile must suit the channel bandwidth the band
+ * allows. Regulatory limits (duty cycle, TX power, channel plan) remain
+ * the application's.
+ *
+ * All profiles share:
+ *
+ * - Modulation: 2-GFSK, BT = 0.5, with the deviation of the profile.
  * - Preamble: 32 bits of alternating ones and zeros, starting with one.
  * - Sync word: 32 bits, basic_radio_config::sync_word bits 31 to 0.
  * - Length field: one byte, the number of payload bytes, excluding the CRC.
@@ -107,8 +117,13 @@ struct basic_radio_phy;
  * - No whitening. Every field is sent most significant bit first.
  */
 enum basic_radio_std_phy {
-	/** 1 Mbps, 250 kHz deviation. */
+	/** 1 Mbps, 250 kHz deviation (modulation index 0.5). For the 2.4 GHz band. */
 	BASIC_RADIO_STD_PHY_2GFSK_1M = 0,
+	/**
+	 * 50 kbps, 25 kHz deviation (modulation index 1.0). For the sub-GHz
+	 * bands (for example 433, 868 and 915 MHz).
+	 */
+	BASIC_RADIO_STD_PHY_2GFSK_50K = 1,
 	/** Number of standard PHY profiles, not a profile. */
 	BASIC_RADIO_STD_PHY_COUNT,
 };

@@ -66,11 +66,13 @@ BASIC_RADIO_CC23X0_PHY_DEFINE(basic_radio_cc23x0_phy_prop_2mbps_320khz_gfsk,
 /*
  * Standard PHY profiles. A PHY is listed only once it is verified to
  * implement the profile defined in <zephyr/drivers/basic_radio.h>
- * bit-exactly; none of the PHYs above does. Every profile needs an entry:
- * the size must match the declaration in <zephyr/drivers/basic_radio/ti_cc23x0.h>.
+ * bit-exactly; none of the PHYs above does. The CC2340R5 is a 2.4 GHz
+ * radio: the sub-GHz profiles stay NULL.
  */
-const struct basic_radio_cc23x0_phy *const basic_radio_cc23x0_std_phys[] = {
+const struct basic_radio_cc23x0_phy *const
+	basic_radio_cc23x0_std_phys[BASIC_RADIO_STD_PHY_COUNT] = {
 	[BASIC_RADIO_STD_PHY_2GFSK_1M] = NULL,
+	[BASIC_RADIO_STD_PHY_2GFSK_50K] = NULL,
 };
 
 const struct basic_radio_cc23x0_phy *const basic_radio_cc23x0_phy_default =

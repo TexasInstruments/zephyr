@@ -74,7 +74,18 @@ int z_impl_hwinfo_get_reset_cause(uint32_t *cause)
 		*cause = RESET_CLOCK;
 		break;
 	case RSTSRC_SYSRESET:
+	case RSTSRC_WARMRESET:
+		/* PRCM warm reset: SYSRESETREQ, CPU lockup or watchdog */
 		*cause = RESET_SOFTWARE;
+		break;
+	case RSTSRC_WAKEUP_FROM_SHUTDOWN:
+		*cause = RESET_LOW_POWER_WAKE;
+		break;
+	case RSTSRC_WAKEUP_FROM_TCK_NOISE:
+		*cause = RESET_DEBUG;
+		break;
+	default:
+		*cause = 0;
 		break;
 	}
 
@@ -88,11 +99,8 @@ int z_impl_hwinfo_clear_reset_cause(void)
 
 int z_impl_hwinfo_get_supported_reset_cause(uint32_t *supported)
 {
-	*supported = (RESET_PIN
-		      | RESET_SOFTWARE
-		      | RESET_BROWNOUT
-		      | RESET_POR
-		      | RESET_CLOCK);
+	*supported = (RESET_PIN | RESET_SOFTWARE | RESET_BROWNOUT | RESET_POR | RESET_CLOCK |
+		      RESET_LOW_POWER_WAKE | RESET_DEBUG);
 
 	return 0;
 }

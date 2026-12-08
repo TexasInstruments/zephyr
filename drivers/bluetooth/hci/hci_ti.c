@@ -22,6 +22,13 @@
 #include "ble_init.h"
 #include "assert.h"
 #include "comdef.h"
+
+#if defined(CONFIG_BT_CHANNEL_SOUNDING)
+#include <ti/drivers/rcl/LRF.h>
+#include "ll_user_config.h"
+extern const LRF_Config LRF_configBleCsHp;
+#endif
+
 #define LOG_LEVEL CONFIG_BT_HCI_DRIVER_LOG_LEVEL
 #include <zephyr/logging/log.h>
 
@@ -387,6 +394,16 @@ static int hci_driver_open(const struct device *dev, bt_hci_recv_t recv)
 		bleServicesParams.assertCallback = AssertHandler;
 		/* Set User Defined Assert handling callback */
 		bleServicesParams.syncInitTimeoutTicks = BLE_SYNC_INIT_TIMEOUT_TICKS;
+
+#if defined(CONFIG_BT_CHANNEL_SOUNDING)
+		/*
+		 * The controller opens its CS RCL handle inside BLE_ServicesInit()
+		 * (llScheduler_getHandle -> RCL_open(client, llUserConfig.lrfConfigCsPtr)),
+		 * so lrfConfigCsPtr must be set before that call. ble_controller.a was
+		 * built without CHANNEL_SOUNDING so setBleUserConfig() never sets it.
+		 */
+		llUserConfig.lrfConfigCsPtr = &LRF_configBleCsHp;
+#endif
 
 		/* Init the BLE services */
 		LOG_DBG("BLE Init Start");

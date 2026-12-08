@@ -1,0 +1,22 @@
+/*
+ * Copyright (c) 2026 Texas Instruments Incorporated
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
+ * UART1 is the DUT (DMA driven), the console stays on UART0.
+ * Connect DIO5 (UART1 TX) to DIO4 (UART1 RX) on the BoosterPack header.
+ */
+
+&dma0 {
+	status = "okay";
+};
+
+/* uDMA channels are fixed by silicon: UART1 TX = 6, RX = 5 */
+dut: &uart1 {
+	status = "okay";
+	current-speed = <115200>;
+	dmas = <&dma0 6 0>, <&dma0 5 0>;
+	dma-names = "tx", "rx";
+};

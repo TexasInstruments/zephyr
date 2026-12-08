@@ -1,0 +1,11 @@
+/*
+ * Copyright (c) 2026 Texas Instruments Incorporated
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/* UART1 is the DUT (TX only, no wiring needed), the console stays on UART0 */
+dut: &uart1 {
+	status = "okay";
+	current-speed = <115200>;
+};

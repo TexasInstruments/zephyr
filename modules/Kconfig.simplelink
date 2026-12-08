@@ -133,3 +133,20 @@ config SIMPLELINK_F3_RADIO_PHYS
 	  Build the certified PHY settings (LRF_Config) from hal_ti. Each
 	  PHY exports one LRF_config_<phy> symbol; unreferenced PHYs are
 	  removed at link time.
+
+config SIMPLELINK_F3_TRX_HOST
+	bool
+	depends on HAS_CC23X0_SDK || HAS_CC27XXX10_SDK || HAS_CC27XXX20_SDK
+	help
+	  Build the TI CC14xx transceiver (TRX) host library from hal_ti. The
+	  user of the library provides its platform layer (SPI, GPIO and
+	  utility functions declared in ti/trx/host/hal/).
+
+config SIMPLELINK_F3_CC14XX_RADIO_PHYS
+	bool
+	depends on SIMPLELINK_F3_TRX_HOST
+	help
+	  Build the certified CC14xx TRX PHY settings from hal_ti. Each PHY
+	  exports LRF_frontendRegConfig_<phy>, LRF_mainRegConfig_<phy> and
+	  its TX power level tables; unreferenced PHYs are removed at link
+	  time.

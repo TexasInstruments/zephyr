@@ -4,7 +4,8 @@
 menuconfig HWINFO_CC13XX_CC26XX
 	bool "TI SimpleLink CC13xx/CC26xx hwinfo driver"
 	default y
-	depends on SOC_SERIES_CC13X2_CC26X2 || SOC_SERIES_CC13X2X7_CC26X2X7
+	depends on SOC_SERIES_CC13X2_CC26X2 || SOC_SERIES_CC13X2X7_CC26X2X7 || \
+		   SOC_SERIES_CC13X4_CC26X4
 	select HWINFO_HAS_DRIVER
 	help
 	  Enable TI SimpleLink CC13xx/CC26xx hwinfo driver.

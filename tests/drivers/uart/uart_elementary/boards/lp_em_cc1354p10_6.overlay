@@ -1,0 +1,36 @@
+/*
+ * Copyright (c) 2026 Texas Instruments Incorporated
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+#include <zephyr/dt-bindings/pinctrl/cc13x4_cc26x4-pinctrl.h>
+
+/*
+ * UART1 is the DUT, the console stays on UART0. The test uses RTS/CTS flow
+ * control, so connect both pairs on the BoosterPack header:
+ *   DIO5 (UART1 TX)  <-> DIO4  (UART1 RX)
+ *   DIO23 (UART1 RTS) <-> DIO24 (UART1 CTS)
+ */
+
+&pinctrl {
+	uart1_rts_default: uart1_rts_default {
+		pinmux = <23 IOC_PORT_MCU_UART1_RTS>;
+		bias-disable;
+	};
+
+	/* CTS is active low: the pull-up holds TX off if RTS is not connected */
+	uart1_cts_default: uart1_cts_default {
+		pinmux = <24 IOC_PORT_MCU_UART1_CTS>;
+		bias-pull-up;
+		input-enable;
+	};
+};
+
+dut: &uart1 {
+	status = "okay";
+	current-speed = <115200>;
+	pinctrl-0 = <&uart1_rx_default &uart1_tx_default &uart1_rts_default &uart1_cts_default>;
+	pinctrl-names = "default";
+	hw-flow-control;
+};

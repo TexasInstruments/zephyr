@@ -1,6 +1,7 @@
 # TI CC13xx / CC26xx UART configuration options
 
 # Copyright (c) 2019 Brett Witherspoon
+# Copyright (c) 2026 Texas Instruments Incorporated
 # SPDX-License-Identifier: Apache-2.0
 
 config UART_CC13XX_CC26XX
@@ -9,6 +10,28 @@ config UART_CC13XX_CC26XX
 	depends on DT_HAS_TI_CC13XX_CC26XX_UART_ENABLED
 	select SERIAL_HAS_DRIVER
 	select SERIAL_SUPPORT_INTERRUPT
+	select SERIAL_SUPPORT_ASYNC
 	select PINCTRL
 	help
 	  Enable the TI SimpleLink CC13xx / CC26xx UART driver.
+
+config UART_CC13XX_CC26XX_DMA_DRIVEN
+	bool "DMA support for TI CC13xx / CC26xx UART devices"
+	default y if UART_ASYNC_API
+	depends on UART_CC13XX_CC26XX
+	depends on UART_ASYNC_API
+	select DMA
+	help
+	  DMA driven mode offloads data transfer tasks from the CPU.
+	  Uses the uDMA controller with hardwired channel-to-peripheral
+	  mapping (no EVTSVT crossbar on CC13xx).
+
+config UART_CC13XX_CC26XX_DMA_SCRATCH_BUFFER_SIZE
+	int "CC13xx / CC26xx UART DMA scratch buffer size"
+	depends on UART_CC13XX_CC26XX_DMA_DRIVEN
+	default 256
+	range 1 1024
+	help
+	  Size of the per-instance SRAM scratch buffer used for TX data that
+	  the uDMA cannot read directly, such as constant data in flash.
+	  Larger transfers from outside SRAM are rejected with -ENOTSUP.

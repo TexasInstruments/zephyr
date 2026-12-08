@@ -22,6 +22,13 @@
 #include "ble_init.h"
 #include "assert.h"
 #include "comdef.h"
+
+#if defined(CONFIG_BT_CHANNEL_SOUNDING)
+#include <ti/drivers/rcl/LRF.h>
+#include "ll_user_config.h"
+extern const LRF_Config LRF_configBleCsHp;
+#endif
+
 #define LOG_LEVEL CONFIG_BT_HCI_DRIVER_LOG_LEVEL
 #include <zephyr/logging/log.h>
 
@@ -392,6 +399,17 @@ static int hci_driver_open(const struct device *dev, bt_hci_recv_t recv)
 		LOG_DBG("BLE Init Start");
 		status = BLE_ServicesInit(&bleServicesParams);
 		LOG_DBG("BLE Init End");
+
+#if defined(CONFIG_BT_CHANNEL_SOUNDING)
+		/*
+		 * ble_controller.a was built without CHANNEL_SOUNDING so setBleUserConfig()
+		 * never set lrfConfigCsPtr. Set it here after BLE_ServicesInit() so the CS
+		 * RCL command gets the correct LRF image (PBE/MCE/RFE CS-specific patches).
+		 */
+		if (status == 0) {
+			llUserConfig.lrfConfigCsPtr = &LRF_configBleCsHp;
+		}
+#endif
 	}
 	return status;
 }

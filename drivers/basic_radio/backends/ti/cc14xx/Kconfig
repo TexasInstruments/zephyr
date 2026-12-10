@@ -1,0 +1,81 @@
+# Copyright (c) 2026 Texas Instruments Incorporated
+# SPDX-License-Identifier: Apache-2.0
+
+config BASIC_RADIO_CC14XX
+	bool "TI CC14xx external transceiver backend"
+	default y
+	depends on DT_HAS_TI_CC14XX_BASIC_RADIO_ENABLED
+	depends on DT_HAS_TI_CC140XP_TRX_ENABLED
+	depends on SPI
+	depends on GPIO
+	depends on HAS_CC23X0_SDK || HAS_CC27XXX10_SDK || HAS_CC27XXX20_SDK
+	select SIMPLELINK_F3_TRX_HOST
+	select SIMPLELINK_F3_CC14XX_RADIO_PHYS
+	select SPI_ASYNC
+	select CRC
+	select RING_BUFFER
+	help
+	  Backend for the TI CC14xx external transceiver (TRX), connected over
+	  SPI. The TRX host library and the certified PHY settings come from
+	  hal_ti; its Zephyr platform layer and the ti,cc140xp-trx SPI device
+	  driver are part of this backend.
+
+if BASIC_RADIO_CC14XX
+
+config BASIC_RADIO_CC14XX_PHY_CATALOG
+	bool "Certified PHY catalog"
+	default y
+	help
+	  Build basic_radio_cc14xx_phy_catalog.c: the certified PHYs of the
+	  TRX and the default PHY.
+
+config BASIC_RADIO_CC14XX_DEFAULT_PHY
+	bool "Apply the default certified PHY at init"
+	depends on BASIC_RADIO_CC14XX_PHY_CATALOG
+	default y
+	help
+	  Apply basic_radio_cc14xx_phy_default and its default runtime
+	  parameters at init, so the radio is usable without calling
+	  basic_radio_config().
+
+	  Disable it for an application that selects its own PHY. No PHY is
+	  active after init and operations return -ENODEV until
+	  basic_radio_config() selects one.
+
+config BASIC_RADIO_CC14XX_WORKQ_STACK_SIZE
+	int "Work queue stack size"
+	default 1024
+	help
+	  Stack of the backend's work queue thread. The TRX host library may
+	  only be called from a thread, so the backend runs every SPI
+	  transaction to the TRX on this work queue.
+
+config BASIC_RADIO_CC14XX_WORKQ_PRIORITY
+	int "Work queue thread priority"
+	default -1
+	help
+	  Priority of the backend's work queue thread. It sets how fast an
+	  operation reaches the TRX after the API call returns.
+
+config BASIC_RADIO_CC14XX_TIMEOUT_MS
+	int "TRX response timeout in milliseconds"
+	default 5000
+	help
+	  Longest wait for the TRX to acknowledge one request (store a
+	  configuration, command or TX payload), and for the command status
+	  after a transmission is submitted or a stop is sent. Must exceed
+	  the airtime of the longest packet. An operation that times out
+	  ends with -EIO; a missing command status also resets the TRX.
+
+config TI_CC14XX_INIT_PRIORITY
+	int "ti,cc140xp-trx SPI device init priority"
+	default 80
+	help
+	  Initialization priority of the ti,cc140xp-trx SPI device, which
+	  resets the TRX. Must be lower than CONFIG_BASIC_RADIO_INIT_PRIORITY.
+
+module = TI_CC140XP
+module-str = ti_cc140xp
+source "subsys/logging/Kconfig.template.log_config"
+
+endif # BASIC_RADIO_CC14XX

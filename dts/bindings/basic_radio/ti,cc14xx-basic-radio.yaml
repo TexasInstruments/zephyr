@@ -1,0 +1,47 @@
+# Copyright (c) 2026 Texas Instruments Incorporated
+# SPDX-License-Identifier: Apache-2.0
+
+description: |
+  TI CC14xx external transceiver (TRX), driven through the Basic Radio API.
+
+  The TRX is a "ti,cc140xp-trx" device on a SPI bus; trx-dev points to it.
+  This node adds the radio and the TRX pins that control the RF front end.
+
+  PHYs are struct basic_radio_cc14xx_phy objects declared in
+  <zephyr/drivers/basic_radio/ti_cc14xx.h>: the certified PHYs, or custom
+  PHYs defined with BASIC_RADIO_CC14XX_PHY_DEFINE() from a SmartRF Studio
+  export. The default PHY is active at init unless
+  CONFIG_BASIC_RADIO_CC14XX_DEFAULT_PHY is disabled; basic_radio_config()
+  selects another one.
+
+  Example:
+
+    basic_radio0: basic_radio {
+        compatible = "ti,cc14xx-basic-radio";
+        trx-dev = <&ti_bp_cc140xp_trx>;
+    };
+
+compatible: "ti,cc14xx-basic-radio"
+
+include: [basic-radio-base.yaml]
+
+properties:
+  trx-dev:
+    type: phandle
+    required: true
+    description: The "ti,cc140xp-trx" SPI device of the TRX.
+
+  dio2-function:
+    type: int
+    default: 0x54
+    description: |
+      Function of TRX pin DIO2, a TRX_Dio2Config value. The default 0x54
+      (DIO2_HIGH_PA) drives the high PA enable of the front end.
+
+  dio3-function:
+    type: int
+    default: 0x12
+    description: |
+      Function of TRX pin DIO3, a TRX_Dio3Config value. The default 0x12
+      (DIO3_LOW_PA_AND_LNA) drives the low PA and LNA enable of the front
+      end.

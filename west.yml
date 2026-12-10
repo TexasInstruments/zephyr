@@ -276,7 +276,7 @@ manifest:
         - hal
     - name: hal_ti
       remote: downstream
-      revision: 2f10346769145bd13b98973b90cc86a1bee66f79
+      revision: 97b934b596204f4dca00cb1c062c728e7e2180d4
       path: modules/hal/ti
       groups:
         - hal

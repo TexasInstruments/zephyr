@@ -2,7 +2,15 @@
 
 set(ARM_C_FLAGS)
 
-list(APPEND ARM_C_FLAGS   -mcpu=${GCC_M_CPU})
+if(DEFINED GCC_M_ARCH)
+  # The CPU alone cannot express the requested architecture features
+  list(APPEND ARM_C_FLAGS   -march=${GCC_M_ARCH})
+  if(DEFINED GCC_M_TUNE)
+    list(APPEND ARM_C_FLAGS -mtune=${GCC_M_TUNE})
+  endif()
+else()
+  list(APPEND ARM_C_FLAGS   -mcpu=${GCC_M_CPU})
+endif()
 
 if(CONFIG_COMPILER_ISA_THUMB2)
   list(APPEND ARM_C_FLAGS   -mthumb)
@@ -25,7 +33,7 @@ if(CONFIG_FPU)
     set(FORCE_FP_HARDABI TRUE)
   endif()
 
-  if    (CONFIG_FP_HARDABI OR FORCE_FP_HARDABI)
+  if(CONFIG_FP_HARDABI OR FORCE_FP_HARDABI)
     list(APPEND ARM_C_FLAGS   -mfloat-abi=hard)
   elseif(CONFIG_FP_SOFTABI)
     list(APPEND ARM_C_FLAGS   -mfloat-abi=softfp)
@@ -33,7 +41,7 @@ if(CONFIG_FPU)
 endif()
 
 if(CONFIG_FP16)
-  if    (CONFIG_FP16_IEEE)
+  if(CONFIG_FP16_IEEE)
     list(APPEND ARM_C_FLAGS   -mfp16-format=ieee)
   elseif(CONFIG_FP16_ALT)
     list(APPEND ARM_C_FLAGS   -mfp16-format=alternative)

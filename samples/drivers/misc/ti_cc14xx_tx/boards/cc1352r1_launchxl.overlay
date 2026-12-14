@@ -1,0 +1,21 @@
+/*
+ * Copyright (c) 2026 Texas Instruments Incorporated
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+&spi0 {
+	status = "okay";
+	cs-gpios = <&gpio0 14 GPIO_ACTIVE_LOW>;
+
+	ti_cc14xx: ti_cc14xx@0 {
+		compatible = "ti,cc14xx-trx";
+		reg = <0>;
+		spi-max-frequency = <4000000>;
+
+		/* Reset GPIO */
+		reset-gpios = <&gpio0 15 GPIO_ACTIVE_LOW>;
+
+		/* Interrupt GPIO */
+		trx-host-spi-int-gpios = <&gpio0 13 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;
+	};
+};

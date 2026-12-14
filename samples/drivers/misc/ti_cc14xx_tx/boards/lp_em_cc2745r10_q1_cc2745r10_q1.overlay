@@ -1,0 +1,37 @@
+/*
+ * Copyright (c) 2026 Texas Instruments Incorporated
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Device tree overlay for LP_EM_CC2745R10_Q1 board
+ *
+ * This overlay adds the TI CC14XX transceiver device to SPI0.
+ * Pin assignments:
+ *   - SPI0 SCLK: DIO3  (configured in board DTS)
+ *   - SPI0 MISO: DIO4  (configured in board DTS)
+ *   - SPI0 MOSI: DIO5  (configured in board DTS)
+ *   - CS:        DIO7  (GPIO 7)
+ *   - RESET:     DIO16 (GPIO 16)
+ *   - INT:       DIO28 (GPIO 28)
+ *   - DEBUG:     DIO18 (GPIO 18) - for timing measurement
+ */
+
+#include <zephyr/dt-bindings/gpio/gpio.h>
+
+&spi0 {
+	/* Add CS for the transceiver to the controller's cs-gpios array */
+	cs-gpios = <&gpio0 19 GPIO_ACTIVE_LOW>,  /* Flash chip (existing) */
+		   <&gpio0 7 GPIO_ACTIVE_LOW>;   /* Transceiver chip (new) */
+
+	ti_cc14xx: ti_cc14xx@1 {
+		compatible = "ti,cc14xx-trx";
+		reg = <1>;
+		spi-max-frequency = <4000000>;
+
+		/* Reset pin on DIO16 (GPIO 16) */
+		reset-gpios = <&gpio0 16 GPIO_ACTIVE_LOW>;
+
+		/* Interrupt pin on DIO28 (GPIO 28) - triggers on falling edge */
+		trx-host-spi-int-gpios = <&gpio0 28 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;
+	};
+};

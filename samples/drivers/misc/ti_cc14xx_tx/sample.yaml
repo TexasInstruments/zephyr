@@ -17,6 +17,10 @@ tests:
       - lp_em_cc2745r10_q1/cc2745r10_q1
       - cc1352p1_launchxl
       - cc1352r1_launchxl
+      - nrf52840dk/nrf52840
+      - lp_mspm0g3519
     integration_platforms:
       - lp_em_cc2745r10_q1/cc2745r10_q1
       - cc1352p1_launchxl
+      - nrf52840dk/nrf52840
+      - lp_mspm0g3519

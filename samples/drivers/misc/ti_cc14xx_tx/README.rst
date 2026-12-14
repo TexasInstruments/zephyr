@@ -20,6 +20,10 @@ cover these hosts:
 
 - LP-EM-CC2745R10-Q1, CC1352P1 LaunchXL and CC1352R1 LaunchXL: SimpleLink
   hosts, wired to the BP-EM-CC1407P-SE.
+- LP-MSPM0G3519: an MSPM0 host with the BP-EM-CC1407P-SE on BoosterPack
+  Module 1. It is the reference host for the Wi-SUN FAN stack on the CC14xx.
+- nRF52840 DK: a host outside TI, which shows that the driver uses only the
+  Zephyr SPI and GPIO APIs.
 
 Building and Running
 ********************
@@ -57,6 +61,21 @@ The sample uses the following pin assignments on the CC1352P1 LaunchXL:
   - RESET:     DIO18
   - INT:       DIO25
 
+For the LP-MSPM0G3519 board with the CC14xx on BoosterPack Module 1:
+
+.. code-block:: console
+
+   west build -b lp_mspm0g3519 samples/drivers/misc/ti_cc14xx_tx
+   west flash
+
+The sample uses the following pin assignments on the LP-MSPM0G3519:
+  - SPI1 SCLK: PB31 (BP pin 7)
+  - SPI1 POCI: PB7  (BP pin 14)
+  - SPI1 PICO: PB8  (BP pin 15)
+  - CS:        PB6  (BP pin 18)
+  - RESET:     PB4  (BP pin 36)
+  - INT:       PA27 (BP pin 23)
+
 For the CC1352R1 LaunchXL board:
 
 .. code-block:: console
@@ -71,6 +90,21 @@ The sample uses the following pin assignments on the CC1352R1 LaunchXL:
   - CS:        DIO14
   - RESET:     DIO15
   - INT:       DIO13
+
+For the nRF52840 DK board (requires flying wires):
+
+.. code-block:: console
+
+   west build -b nrf52840dk/nrf52840 samples/drivers/misc/ti_cc14xx_tx
+   west flash
+
+The sample uses the following pin assignments on the nRF52840 DK:
+  - SPI1 SCLK: P0.31 (Arduino A5)
+  - SPI1 MOSI: P0.30 (Arduino A4)
+  - SPI1 MISO: P0.29 (Arduino A3)
+  - CS:        P0.28 (Arduino A2)
+  - RESET:     P1.1  (Arduino D0)
+  - INT:       P1.2  (Arduino D1)
 
 For other boards, create a board overlay file that defines the SPI bus
 and GPIO pins. The CS pin must be added to the SPI controller's cs-gpios

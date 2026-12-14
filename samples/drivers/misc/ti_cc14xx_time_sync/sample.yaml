@@ -1,0 +1,24 @@
+# Copyright (c) 2026 Texas Instruments Incorporated
+# SPDX-License-Identifier: Apache-2.0
+
+sample:
+  name: TI CC14XX Transceiver Time Sync Sample
+  description: Sample application scheduling TI CC14XX transmissions at a transceiver time
+common:
+  tags:
+    - drivers
+    - misc
+  depends_on:
+    - spi
+    - gpio
+tests:
+  sample.drivers.misc.ti_cc14xx_time_sync:
+    platform_allow:
+      - cc1352p1_launchxl
+      - cc1352r1_launchxl
+      - nrf52840dk/nrf52840
+      - lp_mspm0g3519
+    integration_platforms:
+      - cc1352p1_launchxl
+      - nrf52840dk/nrf52840
+      - lp_mspm0g3519

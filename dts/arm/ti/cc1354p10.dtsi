@@ -17,7 +17,6 @@
 		reg = <0x50000000 0x800>;
 
 		partitions {
-			compatible = "fixed-partitions";
 			#address-cells = <1>;
 			#size-cells = <1>;
 

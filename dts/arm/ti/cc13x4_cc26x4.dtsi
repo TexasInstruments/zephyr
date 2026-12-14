@@ -113,7 +113,7 @@
 
 			flash0: flash@0 {
 				compatible = "soc-nv-flash";
-				erase-block-size = <DT_SIZE_K(8)>;
+				erase-block-size = <DT_SIZE_K(2)>;
 				write-block-size = <1>;
 			};
 		};

@@ -1,0 +1,60 @@
+# Copyright (c) 2026 Texas Instruments Incorporated
+# SPDX-License-Identifier: Apache-2.0
+
+config TI_CC14XX
+	bool "TI CC14xx transceiver driver"
+	default y
+	depends on DT_HAS_TI_CC14XX_TRX_ENABLED
+	depends on MULTITHREADING
+	select SPI
+	select GPIO
+	select CRC
+	help
+	  Enable the host driver for the TI CC14xx sub-GHz transceiver. The
+	  transceiver is connected over SPI with a GPIO chip select, an
+	  interrupt line and a reset line.
+
+if TI_CC14XX
+
+config TI_CC14XX_INIT_PRIORITY
+	int "TI CC14xx driver initialization priority"
+	default 80
+	help
+	  Initialization priority of the TI CC14xx devices. They must start
+	  after the SPI and GPIO drivers.
+
+config TI_CC14XX_SPI_STACK_SIZE
+	int "Stack size of the TI CC14xx SPI work queue"
+	default 1536
+	help
+	  Each device runs its SPI transfers on its own work queue. The event
+	  callbacks also run on it, so the stack must fit them.
+
+config TI_CC14XX_SPI_THREAD_PRIORITY
+	int "Priority of the TI CC14xx SPI work queue"
+	default -2
+	help
+	  Cooperative by default, so application threads do not preempt a
+	  transfer between its two phases.
+
+config TI_CC14XX_TIMEOUT_MS
+	int "TI CC14xx wait timeout in milliseconds"
+	default 1000
+	help
+	  How long the host waits for the transceiver to answer at open, and
+	  for a free SPI buffer when it queues a request. The call fails when
+	  the time runs out.
+
+config TI_CC14XX_VERIFY_RX_CRC
+	bool "Verify the CRC of received SPI blocks"
+	help
+	  Check the CRC-16 of every SPI block received from the transceiver
+	  and drop blocks that fail. The transceiver computes this CRC in
+	  hardware; enable this only once the host and firmware CRC are
+	  confirmed to match on hardware.
+
+module = TI_CC14XX
+module-str = ti_cc14xx
+source "subsys/logging/Kconfig.template.log_config"
+
+endif # TI_CC14XX

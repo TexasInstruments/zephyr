@@ -1,0 +1,51 @@
+/*
+ * Copyright (c) 2026 Texas Instruments Incorporated
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Device tree overlay for LP-MSPM0G3519 LaunchPad hosting a CC14xx TRX
+ * plugged into BoosterPack Module 1 (J1-J4):
+ *
+ *   Signal   BP pin  MCU pin  LQFP-100 pin  Function
+ *   SCLK       7     PB31        32         SPI1_SCLK (PINCM68, func 3)
+ *   PICO      15     PB8         42         SPI1_PICO (PINCM25, func 3)
+ *   POCI      14     PB7         41         SPI1_POCI (PINCM24, func 3)
+ *   CSN       18     PB6         40         GPIO (manual CS)
+ *   INT       23     PA27        99         GPIO input, TRX DIO1, active low
+ *   RESET_N   36     PB4         25         GPIO output
+ */
+
+#include <zephyr/dt-bindings/gpio/gpio.h>
+
+&gpioa {
+	status = "okay";
+};
+
+&gpiob {
+	status = "okay";
+};
+
+&spi1 {
+	/* SCLK on PB31 (BP pin 7) instead of the board default PB9 */
+	pinctrl-0 = <&spi1_sclk_pb31 &spi1_pico_pb8 &spi1_poci_pb7>;
+	pinctrl-names = "default";
+	cs-gpios = <&gpiob 6 GPIO_ACTIVE_LOW>;
+	status = "okay";
+
+	ti_cc14xx: ti_cc14xx@0 {
+		compatible = "ti,cc14xx-trx";
+		reg = <0>;
+		spi-max-frequency = <4000000>;
+
+		/* Active (low) holds the TRX in reset */
+		reset-gpios = <&gpiob 4 GPIO_ACTIVE_LOW>;
+
+		/* TRX DIO1, asserted low when the TRX has data for the host */
+		trx-host-spi-int-gpios = <&gpioa 27 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;
+	};
+};
+
+/* SPI0 is not wired to the TRX; keep it off so its CS pin (PA8) stays free */
+&spi0 {
+	status = "disabled";
+};

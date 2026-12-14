@@ -1,0 +1,24 @@
+# Copyright (c) 2026 Texas Instruments Incorporated
+# SPDX-License-Identifier: Apache-2.0
+
+sample:
+  name: TI CC14XX Transceiver GenFSK TX Sample
+  description: Sample application transmitting 2-GFSK packets with a TI CC14XX transceiver
+common:
+  tags:
+    - drivers
+    - misc
+  depends_on:
+    - spi
+    - gpio
+tests:
+  sample.drivers.misc.ti_cc14xx_genfsk_tx:
+    platform_allow:
+      - cc1352p1_launchxl
+      - cc1352r1_launchxl
+      - nrf52840dk/nrf52840
+      - lp_mspm0g3519
+    integration_platforms:
+      - cc1352p1_launchxl
+      - nrf52840dk/nrf52840
+      - lp_mspm0g3519

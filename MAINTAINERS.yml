@@ -5452,12 +5452,16 @@ TI SimpleLink Platforms:
     - boards/ti/cc*/
     - boards/ti/msp*/
     - drivers/*/*cc13*
+    - drivers/misc/ti_cc14xx/
     - drivers/*/*cc23*
     - drivers/*/*cc25*
     - drivers/*/*cc26*
     - drivers/*/*cc32*
     - dts/arm/ti/cc*
     - dts/bindings/*/ti,*
+    - include/zephyr/drivers/misc/ti_cc14xx/
+    - samples/drivers/misc/ti_cc14xx*/
+    - tests/drivers/misc/ti_cc14xx/
     - soc/ti/simplelink/
     - dts/bindings/*/ti,*
     - modules/Kconfig.simplelink

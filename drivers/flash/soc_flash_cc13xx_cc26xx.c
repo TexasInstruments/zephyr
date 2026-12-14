@@ -115,6 +115,11 @@ static int flash_cc13xx_cc26xx_erase(const struct device *dev, off_t offs,
 		return 0;
 	}
 
+	/* The whole range must be inside main flash (CCFG sector is excluded) */
+	if ((offs < 0) || (offs >= FLASH_SIZE) || (size > (FLASH_SIZE - offs))) {
+		return -EINVAL;
+	}
+
 	/* Offset and length should be multiple of erase size */
 	if (((offs % FLASH_ERASE_SIZE) != 0) ||
 	    ((size % FLASH_ERASE_SIZE) != 0)) {
@@ -142,9 +147,6 @@ static int flash_cc13xx_cc26xx_erase(const struct device *dev, off_t offs,
 	/* Erase sector/page one by one, break out in case of an error */
 	cnt = size / FLASH_ERASE_SIZE;
 	for (i = 0; i < cnt; i++, offs += FLASH_ERASE_SIZE) {
-		while (FlashCheckFsmForReady() != FAPI_STATUS_FSM_READY) {
-			;
-		}
 
 		rc = FlashSectorErase(offs);
 		if (rc != FAPI_STATUS_SUCCESS) {
@@ -165,7 +167,7 @@ static int flash_cc13xx_cc26xx_erase(const struct device *dev, off_t offs,
 static int flash_cc13xx_cc26xx_buffered_write(off_t offs, const void *data, size_t size)
 {
 	uint8_t write_buffer[WRITE_BUFFER_LEN];
-	int rc;
+	int rc = 0;
 
 	for (int i = 0; i < size; i += WRITE_BUFFER_LEN) {
 		size_t len = MIN(size - i, WRITE_BUFFER_LEN);
@@ -214,9 +216,6 @@ static int flash_cc13xx_cc26xx_write(const struct device *dev, off_t offs,
 
 	key = irq_lock();
 
-	while (FlashCheckFsmForReady() != FAPI_STATUS_FSM_READY) {
-		;
-	}
 
 	/*
 	 * From TI's HAL 'driverlib/flash.h':

@@ -50,6 +50,7 @@ def test_power_harness(probe_class: PowerMonitor, test_data, request, dut: Devic
         peak_distance=measurements_dict['min_peak_distance'],
         peak_height=measurements_dict['min_peak_height'],
         padding=measurements_dict['peak_padding'],
+        smooth_window=measurements_dict.get('smooth_window', 1),
     )
 
     # Convert measured values from amps to milliamps for comparison

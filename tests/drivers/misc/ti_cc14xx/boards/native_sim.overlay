@@ -1,0 +1,27 @@
+/*
+ * Copyright (c) 2026 Texas Instruments Incorporated
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+#include <zephyr/dt-bindings/gpio/gpio.h>
+
+&spi0 {
+	cs-gpios = <&gpio0 1 GPIO_ACTIVE_LOW>, <&gpio0 4 GPIO_ACTIVE_LOW>;
+
+	trx0: transceiver@0 {
+		compatible = "ti,cc14xx-trx";
+		reg = <0>;
+		spi-max-frequency = <4000000>;
+		reset-gpios = <&gpio0 2 GPIO_ACTIVE_LOW>;
+		trx-host-spi-int-gpios = <&gpio0 3 GPIO_ACTIVE_LOW>;
+	};
+
+	trx1: transceiver@1 {
+		compatible = "ti,cc14xx-trx";
+		reg = <1>;
+		spi-max-frequency = <4000000>;
+		reset-gpios = <&gpio0 5 GPIO_ACTIVE_LOW>;
+		trx-host-spi-int-gpios = <&gpio0 6 GPIO_ACTIVE_LOW>;
+	};
+};

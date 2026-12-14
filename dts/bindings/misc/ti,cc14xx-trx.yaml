@@ -1,0 +1,54 @@
+# Copyright (c) 2026 Texas Instruments Incorporated
+# SPDX-License-Identifier: Apache-2.0
+
+description: |
+  TI CC14xx sub-GHz transceiver, controlled by a host over SPI.
+
+  A transaction reads the header of a block, then the rest of it, with the
+  chip select held in between. The SPI bus must therefore list the chip
+  select of the transceiver in its cs-gpios property, at the index given by
+  the reg property of the node.
+
+  The driver keeps the bus locked for each transaction, so other devices can
+  share it. With CONFIG_SPI_ASYNC the SPI context releases the bus after
+  every transfer; do not share the bus in that configuration.
+
+compatible: "ti,cc14xx-trx"
+
+include: [spi-device.yaml]
+
+properties:
+  reset-gpios:
+    type: phandle-array
+    required: true
+    description: |
+      GPIO connected to the TRX_RESET pin. The driver holds the transceiver
+      in reset while the pin is active. The pin is active low on the
+      transceiver, so use GPIO_ACTIVE_LOW.
+
+  trx-host-spi-int-gpios:
+    type: phandle-array
+    required: true
+    description: |
+      GPIO connected to the TRX_HOST_SPI_INT pin. The transceiver asserts it
+      when it has data for the host or is ready for the next transaction.
+      The pin is active low. Add GPIO_PULL_UP unless the board has an
+      external pull-up.
+
+examples:
+  - |
+    #include <zephyr/dt-bindings/gpio/gpio.h>
+
+    spi {
+        #address-cells = <1>;
+        #size-cells = <0>;
+        cs-gpios = <&gpio0 7 GPIO_ACTIVE_LOW>;
+
+        transceiver@0 {
+            compatible = "ti,cc14xx-trx";
+            reg = <0>;
+            spi-max-frequency = <4000000>;
+            reset-gpios = <&gpio0 16 GPIO_ACTIVE_LOW>;
+            trx-host-spi-int-gpios = <&gpio0 28 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;
+        };
+    };

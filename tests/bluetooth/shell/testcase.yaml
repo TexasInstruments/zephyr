@@ -451,3 +451,37 @@ tests:
     build_only: true
     extra_configs:
       - CONFIG_ASSERT=n
+  bluetooth.shell.ti_lpf3_cc23x0:
+    extra_args:
+      - EXTRA_CONF_FILE=boards/ti_lpf3.conf
+    platform_allow:
+      - lp_em_cc2340r53
+      - lp_em_cc2340r53_wcsp
+      - lp_em_cc2340r5moda
+    harness: keyboard
+    build_only: true
+  bluetooth.shell.ti_lpf3_cc23x1:
+    extra_args:
+      - EXTRA_CONF_FILE=boards/ti_lpf3.conf;boards/ti_lpf3_cc23x1.conf
+    platform_allow:
+      - lp_em_cc2341r10
+    harness: keyboard
+    build_only: true
+  bluetooth.shell.ti_lpf3_cc27xxr7:
+    extra_args:
+      - EXTRA_CONF_FILE=boards/ti_lpf3.conf;boards/ti_lpf3_cc27xxr7.conf
+    platform_allow:
+      - lp_em_cc2755r7_bg
+    harness: keyboard
+    build_only: true
+  bluetooth.shell.ti_lpf3_cc27xx:
+    extra_args:
+      - EXTRA_CONF_FILE=boards/ti_lpf3.conf;boards/ti_lpf3_cc27xx.conf
+    platform_allow:
+      - lp_em_cc2745r10_q1/cc2745r10_q1
+      - lp_em_cc2745r10_q1/cc2755r10
+      - lp_em_cc2755p10
+      - lp_em_cc2755r10_bg
+      - lp_em_cc2755p20
+    harness: keyboard
+    build_only: true

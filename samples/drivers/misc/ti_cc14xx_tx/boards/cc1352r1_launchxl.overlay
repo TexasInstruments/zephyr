@@ -5,6 +5,8 @@
 
 &spi0 {
 	status = "okay";
+	/* DIO11 is the flash chip select: keep it off the SPI frame select */
+	pinctrl-0 = <&spi0_sck_default &spi0_mosi_default &spi0_miso_default>;
 	cs-gpios = <&gpio0 14 GPIO_ACTIVE_LOW>;
 
 	ti_cc14xx: ti_cc14xx@0 {

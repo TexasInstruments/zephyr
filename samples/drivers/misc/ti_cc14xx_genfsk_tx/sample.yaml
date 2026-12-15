@@ -11,6 +11,13 @@ common:
   depends_on:
     - spi
     - gpio
+  # Runs only on a board whose hardware map lists the transceiver as a fixture
+  harness: console
+  harness_config:
+    fixture: ti_cc14xx
+    type: one_line
+    regex:
+      - "TX packet #\\d+ sent"
 tests:
   sample.drivers.misc.ti_cc14xx_genfsk_tx:
     platform_allow:

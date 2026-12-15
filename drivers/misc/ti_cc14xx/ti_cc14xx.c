@@ -1471,6 +1471,7 @@ int ti_cc14xx_start_time_sync(const struct device *dev, ti_cc14xx_callback_t cb)
 	struct ti_cc14xx_data *data = dev->data;
 	const struct ti_cc14xx_req_util_get_time req = {0};
 	k_spinlock_key_t key;
+	uint32_t gen;
 	int ret;
 
 	/* One capture at a time: a second call must not take the first one's edge */
@@ -1482,30 +1483,29 @@ int ti_cc14xx_start_time_sync(const struct device *dev, ti_cc14xx_callback_t cb)
 	}
 	/* Until the TRX time is reported, not only until the capture */
 	data->time_sync_pending = true;
-	data->time_sync_end = sys_timepoint_calc(K_MSEC(CONFIG_TI_CC14XX_TIMEOUT_MS));
+	/* No deadline while the request waits for its turn and for buffers */
+	data->time_sync_end = sys_timepoint_calc(K_FOREVER);
+	gen = ++data->time_sync_gen;
 	data->capture_time_cb = cb;
 	k_spin_unlock(&data->lock, key);
 
 	ret = ti_cc14xx_util_req(dev, &req, sizeof(req), TI_CC14XX_REQ_UTIL_TIME, 0U, cb);
+
+	key = k_spin_lock(&data->lock);
 	if (ret < 0) {
-		key = k_spin_lock(&data->lock);
 		data->capture_time_cb = NULL;
 		data->time_sync_pending = false;
-		k_spin_unlock(&data->lock, key);
-	} else {
+	} else if (data->time_sync_pending && (data->time_sync_gen == gen)) {
 		/*
-		 * No answer in time means the link is lost, which also ends this sync.
-		 * The deadline is the one of the sync that runs now, which a callback
-		 * may have started after this one was answered.
+		 * The request is queued: no answer in time from here on means the
+		 * link is lost, which also ends this sync. A callback may already
+		 * have started the next sync, which then arms its own deadline.
 		 */
-		key = k_spin_lock(&data->lock);
-		if (data->time_sync_pending) {
-			(void)k_work_reschedule_for_queue(
-				&data->workq, &data->lost_work,
-				sys_timepoint_timeout(data->time_sync_end));
-		}
-		k_spin_unlock(&data->lock, key);
+		data->time_sync_end = sys_timepoint_calc(K_MSEC(CONFIG_TI_CC14XX_TIMEOUT_MS));
+		(void)k_work_reschedule_for_queue(&data->workq, &data->lost_work,
+						  K_MSEC(CONFIG_TI_CC14XX_TIMEOUT_MS));
 	}
+	k_spin_unlock(&data->lock, key);
 
 	return ret;
 }

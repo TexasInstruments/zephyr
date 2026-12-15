@@ -190,6 +190,8 @@ struct ti_cc14xx_data {
 	/* From ti_cc14xx_start_time_sync() until its answer, or the loss of the link */
 	bool time_sync_pending;
 	k_timepoint_t time_sync_end;
+	/* Counts the calls, so each one arms the deadline of its own request only */
+	uint32_t time_sync_gen;
 	/* Block of ti_cc14xx_wake() until it has been on the bus, and how that went */
 	struct ti_cc14xx_container *wake_tx;
 	bool wake_ok;

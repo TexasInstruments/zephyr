@@ -148,6 +148,8 @@ static void ti_cc14xx_xfer_done(const struct device *dev, struct ti_cc14xx_conta
 	bool is_wake;
 
 	key = k_spin_lock(&data->lock);
+	/* A block that was on the bus while the link went down is not parsed */
+	ok = ok && !data->link_down;
 	is_wake = (tx != NULL) && (tx == data->wake_tx);
 	if (is_wake) {
 		data->wake_tx = NULL;

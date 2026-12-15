@@ -135,6 +135,15 @@ array at the index matching the device's reg property. Example:
        };
    };
 
+Testing with Twister
+====================
+
+The sample needs a transceiver on the board, so Twister only builds it by
+default. To run it with ``--device-testing``, add the ``ti_cc14xx`` fixture
+to the entry of that board in the hardware map. The test passes when the
+line that the regular expression in ``sample.yaml`` describes appears on
+the console.
+
 Sample Output
 =============
 

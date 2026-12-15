@@ -28,6 +28,9 @@ struct answers {
 	uint64_t events;
 	const struct device *dev;
 	bool call_from_cb;
+	/* Start a second time sync from the capture callback, and what it returned */
+	bool sync_from_capture;
+	int sync_ret;
 };
 
 static struct answers ans0;
@@ -63,6 +66,9 @@ static void answer_cb(const struct device *dev, const void *ctx, const struct ti
 	a->events |= events;
 	if ((events & TI_CC14XX_EVT_LAST_STATUS_ERROR) != 0U) {
 		atomic_inc(&a->errors);
+	}
+	if (a->sync_from_capture && ((events & TI_CC14XX_EVT_CAPTURE_HOST_TIME) != 0U)) {
+		a->sync_ret = ti_cc14xx_start_time_sync(dev, answer_cb);
 	}
 	if (a->call_from_cb) {
 		/* A callback must not wait for an API call: it gets -EBUSY or runs */
@@ -104,6 +110,8 @@ static void reset(struct answers *a, const struct device *dev)
 	a->events = 0U;
 	a->dev = dev;
 	a->call_from_cb = false;
+	a->sync_from_capture = false;
+	a->sync_ret = 0;
 }
 
 static void before(void *f)
@@ -221,6 +229,8 @@ ZTEST(ti_cc14xx, test_lost_block)
 	wait_answers(&ans0, 1);
 	zassert_true((ans0.events & TI_CC14XX_EVT_LAST_STATUS_ERROR) != 0U);
 	zassert_true((ans0.events & TI_CC14XX_EVT_TRANSPORT_ERROR) != 0U);
+	/* Nothing more is taken for the lost link */
+	zassert_equal(ti_cc14xx_ping(trx0, 1U, answer_cb), -ENETDOWN);
 
 	/* Close and open resynchronize the link */
 	zassert_ok(ti_cc14xx_close(trx0));
@@ -275,29 +285,81 @@ ZTEST(ti_cc14xx, test_config_rejected)
 
 ZTEST(ti_cc14xx, test_time_sync)
 {
+	struct trx_emul_stats st;
+
 	zassert_ok(ti_cc14xx_open(trx0, general_cb, &ans0));
+	/* A sync started between the capture and the TRX time must not get in */
+	ans0.sync_from_capture = true;
 	for (int round = 1; round <= 2; round++) {
+		ans0.sync_ret = 0;
 		zassert_ok(ti_cc14xx_start_time_sync(trx0, answer_cb));
 		/* The capture at the chip select deassert, then the TRX time */
 		wait_answers(&ans0, 2 * round);
+		zassert_equal(ans0.sync_ret, -EBUSY, "overlapping sync returned %d", ans0.sync_ret);
 	}
 	zassert_true((ans0.events & TI_CC14XX_EVT_CAPTURE_HOST_TIME) != 0U);
 	zassert_true((ans0.events & TI_CC14XX_EVT_RECEIVED_TRX_TIME) != 0U);
 	zassert_equal(atomic_get(&ans0.errors), 0);
+	/* No callback is left over from the refused calls */
+	k_msleep(20);
+	zassert_equal(atomic_get(&ans0.count), 4);
+	trx_emul_get_stats(emul0, &st);
+	zassert_equal(st.requests[TI_CC14XX_REQ_UTIL_TIME], 2);
 	check_stats(emul0);
+}
+
+ZTEST(ti_cc14xx, test_time_sync_not_answered)
+{
+	zassert_ok(ti_cc14xx_open(trx0, general_cb, &ans0));
+	trx_emul_drop_next_answer(emul0);
+	zassert_ok(ti_cc14xx_start_time_sync(trx0, answer_cb));
+	/* The capture, then the failure once the answer is overdue: no request follows */
+	wait_answers(&ans0, 2);
+	zassert_true((ans0.events & TI_CC14XX_EVT_CAPTURE_HOST_TIME) != 0U);
+	zassert_true((ans0.events & TI_CC14XX_EVT_LAST_STATUS_ERROR) != 0U);
+	zassert_true((ans0.events & TI_CC14XX_EVT_RECEIVED_TRX_TIME) == 0U);
+	zassert_true((ans0.events & TI_CC14XX_EVT_TRANSPORT_ERROR) != 0U);
+	zassert_equal(ti_cc14xx_start_time_sync(trx0, answer_cb), -ENETDOWN);
+
+	/* The next session can synchronize again */
+	zassert_ok(ti_cc14xx_close(trx0));
+	trx_emul_reset(emul0);
+	reset(&ans0, trx0);
+	zassert_ok(ti_cc14xx_open(trx0, general_cb, &ans0));
+	zassert_ok(ti_cc14xx_start_time_sync(trx0, answer_cb));
+	wait_answers(&ans0, 2);
+	zassert_true((ans0.events & TI_CC14XX_EVT_RECEIVED_TRX_TIME) != 0U);
+	zassert_equal(atomic_get(&ans0.errors), 0);
 }
 
 ZTEST(ti_cc14xx, test_lost_link_fails_queued)
 {
+	struct trx_emul_stats st;
+
 	zassert_ok(ti_cc14xx_open(trx0, general_cb, &ans0));
+	/* Let the TRX get ready after the open, so the first request starts a transfer */
+	k_msleep(5);
 	trx_emul_corrupt_next(emul0);
-	/* More requests than one block carries: some still wait when the link is lost */
+	/*
+	 * The first ping leaves at once in its own block and the others wait in a
+	 * second block. The answer to the first one is corrupted.
+	 */
 	for (int i = 0; i < NUM_PINGS; i++) {
 		zassert_ok(ti_cc14xx_ping(trx0, (uint8_t)i, answer_cb));
 	}
 	wait_answers(&ans0, NUM_PINGS);
 	zassert_true((ans0.events & TI_CC14XX_EVT_TRANSPORT_ERROR) != 0U);
-	zassert_true(atomic_get(&ans0.errors) > 0);
+	zassert_true((ans0.events & TI_CC14XX_EVT_PING_COMPLETE) == 0U);
+	/* Every ping failed, and the general callback got the transport error once */
+	zassert_equal(atomic_get(&ans0.errors), NUM_PINGS + 1);
+
+	/* The block that waited never reached the TRX, and nothing follows it */
+	zassert_equal(ti_cc14xx_ping(trx0, 0U, answer_cb), -ENETDOWN);
+	k_msleep(20);
+	trx_emul_get_stats(emul0, &st);
+	zassert_equal(st.requests[TI_CC14XX_REQ_PING], 1, "%u pings reached the TRX",
+		      st.requests[TI_CC14XX_REQ_PING]);
+	zassert_equal(atomic_get(&ans0.count), NUM_PINGS);
 }
 
 ZTEST(ti_cc14xx, test_config_store)

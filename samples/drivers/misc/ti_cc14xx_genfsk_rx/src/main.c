@@ -209,6 +209,11 @@ static void rx_stream_callback(const struct device *dev, const void *ctx,
 		return;
 	}
 
+	if (TI_CC14XX_EVT_STREAM_FLUSH_RECEIVED & events) {
+		/* The TRX dropped the packet, after a CRC failure: the next one starts clean */
+		rx_overflow = false;
+	}
+
 	if (TI_CC14XX_EVT_STREAM_STORE_OVERFLOW & events) {
 		LOG_WRN("RX packet does not fit the buffer, dropped");
 		/* Skip the rest of this packet, unless this part is also its last */

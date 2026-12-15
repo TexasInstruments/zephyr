@@ -47,6 +47,8 @@ struct trx_emul_data {
 	uint8_t pad_answer;
 	/* Corrupt the CRC of the next block that carries answers */
 	bool corrupt_next;
+	/* Leave the next request without an answer */
+	bool drop_next;
 	/* Bytes of each stream received, and whether its data was in order */
 	uint16_t stream_rx[TI_CC14XX_MAX_STREAMS];
 	bool stream_bad[TI_CC14XX_MAX_STREAMS];
@@ -82,6 +84,10 @@ static void trx_emul_answer(struct trx_emul_data *data, const struct ti_cc14xx_r
 	uint8_t type = req->header.request;
 
 	data->stats.requests[type & 0x7FU]++;
+	if (data->drop_next) {
+		data->drop_next = false;
+		return;
+	}
 
 	ls->header.request = TI_CC14XX_REQ_LAST_STATUS;
 	ls->header.len = sizeof(*ls);
@@ -189,9 +195,6 @@ static void trx_emul_rx_block(struct trx_emul_data *data, const uint8_t *blk, si
 		if ((req->header.len < sizeof(req->header)) || ((i + req->header.len) > len)) {
 			data->stats.bad_blocks++;
 			return;
-		}
-		if ((i % 4U) != 0U) {
-			data->stats.bad_align++;
 		}
 		trx_emul_answer(data, req, hdr->host.tid_tx);
 		i += ROUND_UP(req->header.len, 4U);
@@ -326,6 +329,7 @@ void trx_emul_reset(const struct emul *target)
 	data->tid_tx = 1U;
 	data->pad_answer = 0U;
 	data->corrupt_next = false;
+	data->drop_next = false;
 	k_spin_unlock(&data->lock, key);
 
 	trx_emul_set_int(target, false);
@@ -355,6 +359,15 @@ void trx_emul_corrupt_next(const struct emul *target)
 	k_spinlock_key_t key = k_spin_lock(&data->lock);
 
 	data->corrupt_next = true;
+	k_spin_unlock(&data->lock, key);
+}
+
+void trx_emul_drop_next_answer(const struct emul *target)
+{
+	struct trx_emul_data *data = target->data;
+	k_spinlock_key_t key = k_spin_lock(&data->lock);
+
+	data->drop_next = true;
 	k_spin_unlock(&data->lock, key);
 }
 

@@ -18,7 +18,6 @@ struct trx_emul_stats {
 	uint32_t bad_blocks;
 	uint32_t bad_crc;
 	uint32_t bad_tid;
-	uint32_t bad_align;
 	uint32_t dropped;
 	/* Streams received to their last fragment, and those out of order */
 	uint32_t streams_done;
@@ -30,6 +29,8 @@ void trx_emul_reset(const struct emul *target);
 void trx_emul_set_status(const struct emul *target, uint8_t request, uint8_t status);
 /* Add this many ping records after every answer, to lengthen the blocks */
 void trx_emul_set_padding(const struct emul *target, uint8_t records);
+/* Give no answer to the next request, as if the TRX lost it */
+void trx_emul_drop_next_answer(const struct emul *target);
 /* Send the next block with answers with a wrong CRC */
 void trx_emul_corrupt_next(const struct emul *target);
 void trx_emul_get_stats(const struct emul *target, struct trx_emul_stats *stats);

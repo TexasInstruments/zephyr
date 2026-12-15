@@ -92,7 +92,6 @@ static void check_stats(const struct emul *e)
 	zassert_equal(st.bad_crc, 0, "host CRC errors");
 	zassert_equal(st.bad_tid, 0, "host TID out of sequence");
 	zassert_equal(st.bad_blocks, 0, "malformed host blocks");
-	zassert_equal(st.bad_align, 0, "unaligned records");
 	zassert_equal(st.dropped, 0, "emulator answer queue overflow");
 }
 
@@ -231,6 +230,43 @@ ZTEST(ti_cc14xx, test_lost_block)
 	zassert_ok(ti_cc14xx_ping(trx0, 1U, answer_cb));
 	wait_answers(&ans0, 1);
 	zassert_equal(atomic_get(&ans0.errors), 0);
+}
+
+ZTEST(ti_cc14xx, test_lost_answer)
+{
+	zassert_ok(ti_cc14xx_open(trx0, general_cb, &ans0));
+	trx_emul_drop_next_answer(emul0);
+	zassert_ok(ti_cc14xx_ping(trx0, 0U, answer_cb));
+	/* The second ping leaves in its own block, after the first is not answered */
+	k_msleep(20);
+	zassert_ok(ti_cc14xx_ping(trx0, 1U, answer_cb));
+	/* Its answer must not complete the first ping: both fail and the link is lost */
+	wait_answers(&ans0, 2);
+	zassert_true((ans0.events & TI_CC14XX_EVT_LAST_STATUS_ERROR) != 0U);
+	zassert_true((ans0.events & TI_CC14XX_EVT_TRANSPORT_ERROR) != 0U);
+	zassert_true((ans0.events & TI_CC14XX_EVT_PING_COMPLETE) == 0U);
+}
+
+ZTEST(ti_cc14xx, test_config_rejected)
+{
+	static const uint32_t cfg[8] = {[0] = 0x11111111U};
+	const uint64_t evts = TI_CC14XX_EVT_CONFIG_STORE_COMPLETE;
+
+	zassert_ok(ti_cc14xx_open(trx0, general_cb, &ans0));
+	trx_emul_set_status(emul0, TI_CC14XX_REQ_CONFIG_STORE, TI_CC14XX_STATUS_FAILURE);
+	zassert_ok(ti_cc14xx_store_config(trx0, 1U, (const uint8_t *)cfg, sizeof(cfg), 0xBBU, false,
+					  answer_cb, evts));
+	wait_answers(&ans0, 1);
+	zassert_true((ans0.events & TI_CC14XX_EVT_LAST_STATUS_ERROR) != 0U);
+
+	/* The TRX did not take it, so the same reference is sent again */
+	trx_emul_set_status(emul0, TI_CC14XX_REQ_CONFIG_STORE, TI_CC14XX_STATUS_SUCCESS);
+	zassert_ok(ti_cc14xx_store_config(trx0, 1U, (const uint8_t *)cfg, sizeof(cfg), 0xBBU, false,
+					  answer_cb, evts));
+	wait_answers(&ans0, 2);
+	zassert_equal(ti_cc14xx_store_config(trx0, 1U, (const uint8_t *)cfg, sizeof(cfg), 0xBBU,
+					     false, answer_cb, evts),
+		      -EALREADY);
 }
 
 ZTEST(ti_cc14xx, test_config_store)

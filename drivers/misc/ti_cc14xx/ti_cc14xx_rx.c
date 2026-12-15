@@ -442,18 +442,22 @@ static bool ti_cc14xx_dispatch(const struct device *dev, const struct ti_cc14xx_
 /*
  * A block was lost in either direction, so the TRX answers can no longer be
  * matched to the requests. Fail every pending request to its callback, sent
- * or still queued, so no caller waits for an answer that cannot come and
- * nothing more is sent on the old link. Then report the transport error:
- * the application closes and opens the device to resynchronize.
+ * or still queued, so no caller waits for an answer that cannot come. The
+ * link stays down: nothing more is queued or sent until the application
+ * closes and opens the device, which it does on the transport error reported
+ * here. Runs on the SPI worker only.
  */
 void ti_cc14xx_link_lost(const struct device *dev)
 {
 	struct ti_cc14xx_data *data = dev->data;
 	struct ti_cc14xx_status_map *map;
 	k_spinlock_key_t key;
+	bool first;
 
 	/* The requests not sent yet fail too, after the ones that were sent */
 	key = k_spin_lock(&data->lock);
+	first = !data->link_down;
+	data->link_down = true;
 	ti_cc14xx_drop_pending_locked(dev);
 	k_spin_unlock(&data->lock, key);
 
@@ -466,9 +470,36 @@ void ti_cc14xx_link_lost(const struct device *dev)
 			cb(dev, ctx, NULL, TI_CC14XX_EVT_LAST_STATUS_ERROR, data->user_data);
 		}
 	}
-	if (data->general_cb != NULL) {
+	if (first && (data->general_cb != NULL)) {
 		data->general_cb(dev, NULL, NULL, TI_CC14XX_EVT_TRANSPORT_ERROR, data->user_data);
 	}
+}
+
+/*
+ * Ends the session for two cases the transfers do not see: a request that was
+ * queued after the link went down, and a time synchronization whose answer
+ * did not come, which would otherwise keep the next one out for good.
+ */
+void ti_cc14xx_lost_work(struct k_work *work)
+{
+	struct k_work_delayable *dwork = k_work_delayable_from_work(work);
+	struct ti_cc14xx_data *data = CONTAINER_OF(dwork, struct ti_cc14xx_data, lost_work);
+	k_spinlock_key_t key;
+	bool late;
+	bool down;
+
+	key = k_spin_lock(&data->lock);
+	down = data->link_down;
+	late = data->time_sync_pending && sys_timepoint_expired(data->time_sync_end);
+	k_spin_unlock(&data->lock, key);
+
+	if (!ti_cc14xx_host_active(data) || (!down && !late)) {
+		return;
+	}
+	if (!down) {
+		LOG_ERR("%s: time sync not answered (%d)", data->dev->name, -ETIMEDOUT);
+	}
+	ti_cc14xx_link_lost(data->dev);
 }
 
 static bool ti_cc14xx_rx_crc_ok(const struct device *dev, struct ti_cc14xx_container *rx)

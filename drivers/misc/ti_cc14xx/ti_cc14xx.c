@@ -54,6 +54,11 @@ static int ti_cc14xx_enter(const struct device *dev)
 		LOG_ERR("%s: not open (%d)", dev->name, -ENODEV);
 		return -ENODEV;
 	}
+	if (data->link_down) {
+		k_sem_give(&data->api_sem);
+		LOG_ERR("%s: link lost, close and open the device (%d)", dev->name, -ENETDOWN);
+		return -ENETDOWN;
+	}
 
 	return 0;
 }
@@ -321,10 +326,36 @@ static void *ti_cc14xx_next_request(struct ti_cc14xx_container *c, uint8_t len)
 	return req;
 }
 
+/* A block that cannot be sent any more: its requests fail with the ones already sent */
+static void ti_cc14xx_fail_container_locked(const struct device *dev, struct ti_cc14xx_container *c)
+{
+	struct ti_cc14xx_data *data = dev->data;
+
+	if (c == data->wake_tx) {
+		data->wake_tx = NULL;
+		data->wake_ok = false;
+		data->wake_late = false;
+	}
+	sys_slist_merge_slist(&data->status_queue, &c->maps);
+	ti_cc14xx_free_container_locked(dev, c);
+}
+
 static void ti_cc14xx_send_container_locked(const struct device *dev, struct ti_cc14xx_container *c)
 {
 	struct ti_cc14xx_data *data = dev->data;
 	uint16_t crc;
+
+	if (data->link_down) {
+		/*
+		 * The link was lost while the caller held this block. It may carry
+		 * requests accepted before, so the worker fails them to their callbacks.
+		 */
+		ti_cc14xx_fail_container_locked(dev, c);
+		data->capture_time_cb = NULL;
+		data->time_sync_pending = false;
+		(void)k_work_reschedule_for_queue(&data->workq, &data->lost_work, K_NO_WAIT);
+		return;
+	}
 
 	/* The TRX expects whole words; some SPI controllers also need it */
 	if ((c->index + TI_CC14XX_PADDING(c->index)) <= TI_CC14XX_MAX_TLEN) {
@@ -587,15 +618,8 @@ void ti_cc14xx_drop_pending_locked(const struct device *dev)
 	sys_snode_t *node;
 
 	while ((node = sys_slist_get(&data->tx_queue)) != NULL) {
-		struct ti_cc14xx_container *c =
-			CONTAINER_OF(node, struct ti_cc14xx_container, node);
-
-		if (c == data->wake_tx) {
-			data->wake_tx = NULL;
-			data->wake_ok = false;
-		}
-		sys_slist_merge_slist(&data->status_queue, &c->maps);
-		ti_cc14xx_free_container_locked(dev, c);
+		ti_cc14xx_fail_container_locked(
+			dev, CONTAINER_OF(node, struct ti_cc14xx_container, node));
 	}
 	atomic_clear(&data->stream_pending);
 	data->capture_time_cb = NULL;
@@ -803,6 +827,7 @@ static void ti_cc14xx_teardown(const struct device *dev)
 	data->capture_time_cb = NULL;
 	data->time_sync_pending = false;
 	data->wake_tx = NULL;
+	data->wake_late = false;
 	data->open_pending = false;
 	k_spin_unlock(&data->lock, key);
 }
@@ -834,6 +859,8 @@ int ti_cc14xx_open(const struct device *dev, ti_cc14xx_callback_t general_cb, vo
 	data->capture_time_cb = NULL;
 	data->time_sync_pending = false;
 	data->wake_tx = NULL;
+	data->wake_late = false;
+	data->link_down = false;
 	data->free_tx_containers = MIN(TI_CC14XX_NUM_CONTAINERS / 2U, TI_CC14XX_MAX_TX_CONTAINERS);
 	data->map_index = 0U;
 	ARRAY_FOR_EACH(data->maps, i) {
@@ -1454,6 +1481,7 @@ int ti_cc14xx_start_time_sync(const struct device *dev, ti_cc14xx_callback_t cb)
 	}
 	/* Until the TRX time is reported, not only until the capture */
 	data->time_sync_pending = true;
+	data->time_sync_end = sys_timepoint_calc(K_MSEC(CONFIG_TI_CC14XX_TIMEOUT_MS));
 	data->capture_time_cb = cb;
 	k_spin_unlock(&data->lock, key);
 
@@ -1463,6 +1491,10 @@ int ti_cc14xx_start_time_sync(const struct device *dev, ti_cc14xx_callback_t cb)
 		data->capture_time_cb = NULL;
 		data->time_sync_pending = false;
 		k_spin_unlock(&data->lock, key);
+	} else {
+		/* No answer in time means the link is lost, which also ends this sync */
+		(void)k_work_reschedule_for_queue(&data->workq, &data->lost_work,
+						  K_MSEC(CONFIG_TI_CC14XX_TIMEOUT_MS));
 	}
 
 	return ret;
@@ -1546,6 +1578,7 @@ int ti_cc14xx_wake(const struct device *dev)
 	key = k_spin_lock(&data->lock);
 	data->wake_tx = c;
 	data->wake_ok = false;
+	data->wake_late = false;
 	ti_cc14xx_send_container_locked(dev, c);
 	k_spin_unlock(&data->lock, key);
 
@@ -1556,7 +1589,22 @@ int ti_cc14xx_wake(const struct device *dev)
 		sent = (data->wake_tx == NULL);
 		ok = data->wake_ok;
 		if (!sent && sys_timepoint_expired(end)) {
-			data->wake_tx = NULL;
+			if ((sys_slist_peek_tail(&data->tx_queue) == &c->node) &&
+			    sys_slist_is_empty(&c->maps)) {
+				/* Still waiting for the bus: take it back, with its TID */
+				(void)sys_slist_find_and_remove(&data->tx_queue, &c->node);
+				data->tid_tx = (data->tid_tx == TI_CC14XX_TID_FIRST)
+						       ? TI_CC14XX_TID_LAST
+						       : (data->tid_tx - 1U);
+				data->wake_tx = NULL;
+				ti_cc14xx_free_container_locked(dev, c);
+			} else {
+				/*
+				 * On its way to the bus. The TRX then wakes with no call
+				 * that waits for its boot, so that transfer ends the link.
+				 */
+				data->wake_late = true;
+			}
 			k_spin_unlock(&data->lock, key);
 			ret = -ETIMEDOUT;
 			LOG_ERR("%s: wake not sent (%d)", dev->name, ret);
@@ -1656,6 +1704,7 @@ static int ti_cc14xx_init(const struct device *dev)
 	}
 
 	k_work_init(&data->stream_work, ti_cc14xx_stream_work);
+	k_work_init_delayable(&data->lost_work, ti_cc14xx_lost_work);
 
 	ret = ti_cc14xx_spi_init(dev);
 	if (ret < 0) {

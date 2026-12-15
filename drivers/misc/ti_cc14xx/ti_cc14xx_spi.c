@@ -90,7 +90,7 @@ void ti_cc14xx_spi_kick_locked(const struct device *dev)
 	uint8_t len = 0U;
 	int ret;
 
-	if (data->xfer_active || !data->trx_ready || !data->xfer_enabled) {
+	if (data->xfer_active || !data->trx_ready || !data->xfer_enabled || data->link_down) {
 		return;
 	}
 	if (sys_slist_is_empty(&data->tx_queue) && !data->int_pending) {
@@ -147,10 +147,12 @@ static void ti_cc14xx_xfer_done(const struct device *dev, struct ti_cc14xx_conta
 	k_spinlock_key_t key;
 
 	key = k_spin_lock(&data->lock);
-	data->xfer_active = false;
 	if ((tx != NULL) && (tx == data->wake_tx)) {
+		/* A wake that its caller gave up on leaves the TRX and the host out of step */
+		ok = ok && !data->wake_late;
 		data->wake_ok = ok;
 		data->wake_tx = NULL;
+		data->wake_late = false;
 	}
 	if (data->spi_open) {
 		data->trx_ready = false;
@@ -160,9 +162,14 @@ static void ti_cc14xx_xfer_done(const struct device *dev, struct ti_cc14xx_conta
 
 	ti_cc14xx_on_cs_deassert(dev, tx);
 
+	/*
+	 * The transaction stays active until its answers are checked, so the next
+	 * block cannot leave before a lost link is known.
+	 */
 	ti_cc14xx_rx_process(dev, tx, rx, ok);
 
 	key = k_spin_lock(&data->lock);
+	data->xfer_active = false;
 	(void)ti_cc14xx_pool_free_locked(dev, rx);
 	ti_cc14xx_spi_kick_locked(dev);
 	k_spin_unlock(&data->lock, key);
@@ -222,7 +229,8 @@ static void ti_cc14xx_ready_timeout(struct k_timer *timer)
 	struct ti_cc14xx_data *data = CONTAINER_OF(timer, struct ti_cc14xx_data, ready_timer);
 	k_spinlock_key_t key = k_spin_lock(&data->lock);
 
-	if (!data->trx_ready && !data->xfer_active) {
+	/* The kick waits for a transaction whose answers are still being checked */
+	if (!data->trx_ready) {
 		data->trx_ready = true;
 		ti_cc14xx_spi_kick_locked(data->dev);
 	}
@@ -316,6 +324,7 @@ void ti_cc14xx_spi_close(const struct device *dev)
 	/* Stream sending queues transfers, so it stops first; a transaction then ends */
 	(void)k_work_cancel_sync(&data->stream_work, &sync);
 	(void)k_work_flush(&data->work, &sync);
+	(void)k_work_cancel_delayable_sync(&data->lost_work, &sync);
 
 	(void)gpio_pin_interrupt_configure_dt(&config->int_gpio, GPIO_INT_DISABLE);
 	k_timer_stop(&data->ready_timer);

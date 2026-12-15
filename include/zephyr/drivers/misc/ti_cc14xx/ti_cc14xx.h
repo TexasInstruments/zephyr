@@ -49,8 +49,10 @@ extern "C" {
  * @{
  */
 /**
- * The link lost a block, a transport error record arrived, or a last status
- * matched no request. Pending requests fail; close and open the device.
+ * The link lost a block, a transport error record arrived, a last status
+ * matched no request, or a time synchronization was not answered. Pending
+ * requests fail and every call fails with -ENETDOWN until the application
+ * closes and opens the device.
  */
 #define TI_CC14XX_EVT_TRANSPORT_ERROR                BIT64(0)
 /** A last status reported an error. */
@@ -191,6 +193,7 @@ int ti_cc14xx_close(const struct device *dev);
  * @retval 0 Success.
  * @retval -EINVAL Invalid ID or buffer.
  * @retval -ENODEV The device is not open.
+ * @retval -ENETDOWN The link is lost; close and open the device.
  * @retval -EBUSY Another call did not finish in time, or a callback called
  *         while another call runs.
  */
@@ -217,6 +220,7 @@ int ti_cc14xx_register_rx_stream(const struct device *dev, uint8_t id, uint8_t *
  * @retval -EALREADY The TRX holds this ID and reference and force is false.
  * @retval -ENOMEM No room on the host or the TRX.
  * @retval -ENODEV The device is not open.
+ * @retval -ENETDOWN The link is lost; close and open the device.
  * @retval -EBUSY Another call did not finish in time, or a callback called
  *         while another call runs.
  */
@@ -243,6 +247,7 @@ int ti_cc14xx_store_config(const struct device *dev, uint8_t id, const uint8_t *
  * @retval -EINVAL Invalid ID, data or length.
  * @retval -ENOMEM No room on the host or the TRX.
  * @retval -ENODEV The device is not open.
+ * @retval -ENETDOWN The link is lost; close and open the device.
  * @retval -EBUSY Another call did not finish in time, or a callback called
  *         while another call runs.
  */
@@ -271,6 +276,7 @@ int ti_cc14xx_store_stream(const struct device *dev, uint8_t id, const uint8_t *
  * @retval -EINVAL Unknown or not continued stream, or invalid data.
  * @retval -ENOMEM No room on the host or the TRX.
  * @retval -ENODEV The device is not open.
+ * @retval -ENETDOWN The link is lost; close and open the device.
  * @retval -EBUSY The previous part is not sent yet, another call did not
  *         finish in time, or a callback called while another call runs.
  */
@@ -296,6 +302,7 @@ int ti_cc14xx_continue_stream(const struct device *dev, uint8_t id, const uint8_
  * @retval -EINVAL Invalid slot.
  * @retval -ENOMEM No room on the host.
  * @retval -ENODEV The device is not open.
+ * @retval -ENETDOWN The link is lost; close and open the device.
  * @retval -EBUSY Another call did not finish in time, or a callback called
  *         while another call runs.
  */
@@ -313,6 +320,7 @@ int ti_cc14xx_store_cmds(const struct device *dev, const struct ti_cc14xx_req_cm
  * @retval -EINVAL No command stored in this slot.
  * @retval -ENOMEM No room on the host.
  * @retval -ENODEV The device is not open.
+ * @retval -ENETDOWN The link is lost; close and open the device.
  * @retval -EBUSY Another call did not finish in time, or a callback called
  *         while another call runs.
  */
@@ -331,6 +339,7 @@ int ti_cc14xx_submit_cmd(const struct device *dev, uint8_t slot);
  * @retval -EINVAL No command stored in this slot.
  * @retval -ENOMEM No room on the host.
  * @retval -ENODEV The device is not open.
+ * @retval -ENETDOWN The link is lost; close and open the device.
  * @retval -EBUSY Another call did not finish in time, or a callback called
  *         while another call runs.
  */
@@ -346,6 +355,7 @@ int ti_cc14xx_stop_cmd(const struct device *dev, uint8_t slot, enum ti_cc14xx_st
  * @retval 0 Request queued.
  * @retval -ENOMEM No room on the host.
  * @retval -ENODEV The device is not open.
+ * @retval -ENETDOWN The link is lost; close and open the device.
  * @retval -EBUSY Another call did not finish in time, or a callback called
  *         while another call runs.
  */
@@ -363,6 +373,7 @@ int ti_cc14xx_ping(const struct device *dev, uint8_t ping_data, ti_cc14xx_callba
  * @retval -EINVAL Unknown configuration.
  * @retval -ENOMEM No room on the host.
  * @retval -ENODEV The device is not open.
+ * @retval -ENETDOWN The link is lost; close and open the device.
  * @retval -EBUSY Another call did not finish in time, or a callback called
  *         while another call runs.
  */
@@ -380,6 +391,7 @@ int ti_cc14xx_persist_config(const struct device *dev, uint8_t id);
  * @retval 0 Request queued.
  * @retval -ENOMEM No room on the host.
  * @retval -ENODEV The device is not open.
+ * @retval -ENETDOWN The link is lost; close and open the device.
  * @retval -EBUSY A time synchronization is already running, another call did
  *         not finish in time, or a callback called while another call runs.
  */
@@ -394,6 +406,7 @@ int ti_cc14xx_start_time_sync(const struct device *dev, ti_cc14xx_callback_t cb)
  * @retval 0 Request queued.
  * @retval -ENOMEM No room on the host.
  * @retval -ENODEV The device is not open.
+ * @retval -ENETDOWN The link is lost; close and open the device.
  * @retval -EBUSY Another call did not finish in time, or a callback called
  *         while another call runs.
  */
@@ -408,6 +421,7 @@ int ti_cc14xx_get_rssi(const struct device *dev, ti_cc14xx_callback_t cb);
  * @retval 0 Request queued.
  * @retval -ENOMEM No room on the host.
  * @retval -ENODEV The device is not open.
+ * @retval -ENETDOWN The link is lost; close and open the device.
  * @retval -EBUSY Another call did not finish in time, or a callback called
  *         while another call runs.
  */
@@ -422,6 +436,7 @@ int ti_cc14xx_get_version(const struct device *dev, ti_cc14xx_callback_t cb);
  * @retval 0 Request queued.
  * @retval -ENOMEM No room on the host.
  * @retval -ENODEV The device is not open.
+ * @retval -ENETDOWN The link is lost; close and open the device.
  * @retval -EBUSY Another call did not finish in time, or a callback called
  *         while another call runs.
  */
@@ -436,6 +451,7 @@ int ti_cc14xx_get_mac_uuid(const struct device *dev, ti_cc14xx_callback_t cb);
  * @retval 0 Request queued.
  * @retval -ENOMEM No room on the host.
  * @retval -ENODEV The device is not open.
+ * @retval -ENETDOWN The link is lost; close and open the device.
  * @retval -EBUSY Another call did not finish in time, or a callback called
  *         while another call runs.
  */
@@ -452,6 +468,7 @@ int ti_cc14xx_get_device_info(const struct device *dev, ti_cc14xx_callback_t cb)
  * @retval 0 Request queued.
  * @retval -ENOMEM No room on the host.
  * @retval -ENODEV The device is not open.
+ * @retval -ENETDOWN The link is lost; close and open the device.
  * @retval -EBUSY Another call did not finish in time, or a callback called
  *         while another call runs.
  */
@@ -470,6 +487,7 @@ int ti_cc14xx_enter_ssbl(const struct device *dev, ti_cc14xx_callback_t cb);
  * @retval 0 Request queued.
  * @retval -ENOMEM No room on the host.
  * @retval -ENODEV The device is not open.
+ * @retval -ENETDOWN The link is lost; close and open the device.
  * @retval -EBUSY Another call did not finish in time, or a callback called
  *         while another call runs.
  */
@@ -484,6 +502,7 @@ int ti_cc14xx_set_power_mode(const struct device *dev, enum ti_cc14xx_power_mode
  * @retval 0 Success.
  * @retval -ENOMEM No room on the host.
  * @retval -ENODEV The device is not open.
+ * @retval -ENETDOWN The link is lost; close and open the device.
  * @retval -EBUSY Another call did not finish in time, or a callback called
  *         while another call runs.
  * @retval -ETIMEDOUT The wake did not get onto the SPI bus in time.
@@ -501,6 +520,7 @@ int ti_cc14xx_wake(const struct device *dev);
  * @retval 0 Request queued.
  * @retval -ENOMEM No room on the host.
  * @retval -ENODEV The device is not open.
+ * @retval -ENETDOWN The link is lost; close and open the device.
  * @retval -EBUSY Another call did not finish in time, or a callback called
  *         while another call runs.
  */
@@ -516,6 +536,7 @@ int ti_cc14xx_erase_nv(const struct device *dev, ti_cc14xx_callback_t cb);
  * @retval 0 Request queued.
  * @retval -ENOMEM No room on the host.
  * @retval -ENODEV The device is not open.
+ * @retval -ENETDOWN The link is lost; close and open the device.
  * @retval -EBUSY Another call did not finish in time, or a callback called
  *         while another call runs.
  */
@@ -535,6 +556,7 @@ int ti_cc14xx_set_rf_mode(const struct device *dev, enum ti_cc14xx_rf_mode rf_mo
  * @retval -EINVAL dio_config is NULL.
  * @retval -ENOMEM No room on the host.
  * @retval -ENODEV The device is not open.
+ * @retval -ENETDOWN The link is lost; close and open the device.
  * @retval -EBUSY Another call did not finish in time, or a callback called
  *         while another call runs.
  */
@@ -556,6 +578,7 @@ int ti_cc14xx_dio_setup(const struct device *dev, const struct ti_cc14xx_dio_con
  * @retval -EINVAL device_config is NULL.
  * @retval -ENOMEM No room on the host.
  * @retval -ENODEV The device is not open.
+ * @retval -ENETDOWN The link is lost; close and open the device.
  * @retval -EBUSY Another call did not finish in time, or a callback called
  *         while another call runs.
  */
@@ -573,6 +596,7 @@ int ti_cc14xx_store_device_config(const struct device *dev,
  * @retval 0 Request queued.
  * @retval -ENOMEM No room on the host.
  * @retval -ENODEV The device is not open.
+ * @retval -ENETDOWN The link is lost; close and open the device.
  * @retval -EBUSY Another call did not finish in time, or a callback called
  *         while another call runs.
  */

@@ -159,6 +159,8 @@ struct ti_cc14xx_data {
 	struct k_work work;
 	/* Sends the fragments of the streams in stream_pending */
 	struct k_work stream_work;
+	/* Ends the session on the worker: a late request, or a time sync not answered */
+	struct k_work_delayable lost_work;
 	atomic_t stream_pending;
 	struct k_timer ready_timer;
 	struct gpio_callback int_cb;
@@ -170,6 +172,8 @@ struct ti_cc14xx_data {
 	bool xfer_active;
 	/* CS may be asserted */
 	bool trx_ready;
+	/* The link is lost: nothing is queued or sent until close and open */
+	bool link_down;
 	/* INT asserted since the last transaction started */
 	bool int_pending;
 	struct ti_cc14xx_container *xfer_tx;
@@ -183,9 +187,12 @@ struct ti_cc14xx_data {
 	ti_cc14xx_callback_t capture_time_cb;
 	/* From ti_cc14xx_start_time_sync() until its answer, or the loss of the link */
 	bool time_sync_pending;
+	k_timepoint_t time_sync_end;
 	/* Block of ti_cc14xx_wake() until it has been on the bus, and how that went */
 	struct ti_cc14xx_container *wake_tx;
 	bool wake_ok;
+	/* ti_cc14xx_wake() gave up on a block it could not take back */
+	bool wake_late;
 	uint32_t cfg_gen;
 	void *user_data;
 	uint8_t tid_tx;
@@ -241,6 +248,7 @@ void ti_cc14xx_spi_kick_locked(const struct device *dev);
 
 /* ti_cc14xx_rx.c */
 void ti_cc14xx_link_lost(const struct device *dev);
+void ti_cc14xx_lost_work(struct k_work *work);
 void ti_cc14xx_rx_process(const struct device *dev, struct ti_cc14xx_container *tx,
 			  struct ti_cc14xx_container *rx, bool ok);
 

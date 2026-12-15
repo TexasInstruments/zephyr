@@ -148,6 +148,10 @@ static void ti_cc14xx_xfer_done(const struct device *dev, struct ti_cc14xx_conta
 
 	key = k_spin_lock(&data->lock);
 	data->xfer_active = false;
+	if ((tx != NULL) && (tx == data->wake_tx)) {
+		data->wake_ok = ok;
+		data->wake_tx = NULL;
+	}
 	if (data->spi_open) {
 		data->trx_ready = false;
 		k_timer_start(&data->ready_timer, K_USEC(TI_CC14XX_READY_DELAY_US), K_NO_WAIT);

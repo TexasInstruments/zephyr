@@ -391,7 +391,7 @@ static int ti_cc14xx_add_map(const struct device *dev, struct ti_cc14xx_containe
 	map->cb = tmpl->cb;
 	map->ctx = tmpl->ctx;
 	map->events = tmpl->events;
-	map->reference = tmpl->reference;
+	map->gen = tmpl->gen;
 	map->req = tmpl->req;
 	sys_slist_append(&c->maps, &map->node);
 
@@ -574,6 +574,32 @@ void ti_cc14xx_power_down_locked(const struct device *dev)
 	ti_cc14xx_reset_link_locked(dev->data);
 	/* The TRX loses everything not persisted in NV */
 	ti_cc14xx_clear_registry_locked(dev, true);
+}
+
+/*
+ * The link is lost: the requests that wait to be sent cannot be answered
+ * either. Their status maps join the ones of the requests already sent, so
+ * the caller fails them all in order, and nothing more goes out for them.
+ */
+void ti_cc14xx_drop_pending_locked(const struct device *dev)
+{
+	struct ti_cc14xx_data *data = dev->data;
+	sys_snode_t *node;
+
+	while ((node = sys_slist_get(&data->tx_queue)) != NULL) {
+		struct ti_cc14xx_container *c =
+			CONTAINER_OF(node, struct ti_cc14xx_container, node);
+
+		if (c == data->wake_tx) {
+			data->wake_tx = NULL;
+			data->wake_ok = false;
+		}
+		sys_slist_merge_slist(&data->status_queue, &c->maps);
+		ti_cc14xx_free_container_locked(dev, c);
+	}
+	atomic_clear(&data->stream_pending);
+	data->capture_time_cb = NULL;
+	data->time_sync_pending = false;
 }
 
 void ti_cc14xx_on_cs_deassert(const struct device *dev, struct ti_cc14xx_container *tx)
@@ -775,6 +801,8 @@ static void ti_cc14xx_teardown(const struct device *dev)
 	}
 	atomic_clear(&data->stream_pending);
 	data->capture_time_cb = NULL;
+	data->time_sync_pending = false;
+	data->wake_tx = NULL;
 	data->open_pending = false;
 	k_spin_unlock(&data->lock, key);
 }
@@ -804,6 +832,8 @@ int ti_cc14xx_open(const struct device *dev, ti_cc14xx_callback_t general_cb, vo
 	data->general_cb = general_cb;
 	data->user_data = user_data;
 	data->capture_time_cb = NULL;
+	data->time_sync_pending = false;
+	data->wake_tx = NULL;
 	data->free_tx_containers = MIN(TI_CC14XX_NUM_CONTAINERS / 2U, TI_CC14XX_MAX_TX_CONTAINERS);
 	data->map_index = 0U;
 	ARRAY_FOR_EACH(data->maps, i) {
@@ -901,8 +931,13 @@ static int ti_cc14xx_queue_config(const struct device *dev, uint8_t id, const ui
 {
 	struct ti_cc14xx_data *data = dev->data;
 	k_spinlock_key_t key;
+	uint32_t gen;
 
 	*sent = false;
+
+	key = k_spin_lock(&data->lock);
+	gen = ++data->cfg_gen;
+	k_spin_unlock(&data->lock, key);
 
 	for (uint16_t i = 0U; i < len;) {
 		uint8_t n = MIN(len - i, TI_CC14XX_CONFIG_CHUNK);
@@ -938,8 +973,9 @@ static int ti_cc14xx_queue_config(const struct device *dev, uint8_t id, const ui
 			.id = id,
 			.cb = cb,
 			.ctx = buf,
-			.events = events,
-			.reference = reference,
+			/* A rejected fragment is always reported, as the registry does */
+			.events = events | TI_CC14XX_EVT_LAST_STATUS_ERROR,
+			.gen = gen,
 		};
 		ret = ti_cc14xx_add_map(dev, c, &tmpl);
 		if (ret < 0) {
@@ -952,6 +988,7 @@ static int ti_cc14xx_queue_config(const struct device *dev, uint8_t id, const ui
 			/* Registered with the first fragment, before any answer can come */
 			ti_cc14xx_register_config_locked(dev, id, buf, len, reference, false, cb,
 							 events);
+			data->configs[id].gen = gen;
 		}
 		ti_cc14xx_send_container_locked(dev, c);
 		k_spin_unlock(&data->lock, key);
@@ -1379,7 +1416,7 @@ int ti_cc14xx_persist_config(const struct device *dev, uint8_t id)
 		tmpl.cb = cfg->cb;
 		tmpl.ctx = cfg->data;
 		tmpl.events = cfg->events;
-		tmpl.reference = cfg->reference;
+		tmpl.gen = cfg->gen;
 	}
 	k_spin_unlock(&data->lock, key);
 
@@ -1410,18 +1447,21 @@ int ti_cc14xx_start_time_sync(const struct device *dev, ti_cc14xx_callback_t cb)
 
 	/* One capture at a time: a second call must not take the first one's edge */
 	key = k_spin_lock(&data->lock);
-	if (data->capture_time_cb != NULL) {
+	if (data->time_sync_pending) {
 		k_spin_unlock(&data->lock, key);
 		LOG_ERR("%s: time sync already running (%d)", dev->name, -EBUSY);
 		return -EBUSY;
 	}
+	/* Until the TRX time is reported, not only until the capture */
+	data->time_sync_pending = true;
 	data->capture_time_cb = cb;
 	k_spin_unlock(&data->lock, key);
 
 	ret = ti_cc14xx_util_req(dev, &req, sizeof(req), TI_CC14XX_REQ_UTIL_TIME, 0U, cb);
-	if ((ret < 0) && (cb != NULL)) {
+	if (ret < 0) {
 		key = k_spin_lock(&data->lock);
 		data->capture_time_cb = NULL;
+		data->time_sync_pending = false;
 		k_spin_unlock(&data->lock, key);
 	}
 
@@ -1481,6 +1521,7 @@ int ti_cc14xx_wake(const struct device *dev)
 	k_timepoint_t end;
 	k_spinlock_key_t key;
 	bool sent;
+	bool ok;
 	int ret;
 
 	/* The wait for the TRX to boot cannot run in an ISR or stall the SPI worker */
@@ -1502,23 +1543,35 @@ int ti_cc14xx_wake(const struct device *dev)
 	}
 
 	/* Asserting CS wakes the TRX; it then boots as after a reset */
-	ti_cc14xx_send_container(dev, c);
+	key = k_spin_lock(&data->lock);
+	data->wake_tx = c;
+	data->wake_ok = false;
+	ti_cc14xx_send_container_locked(dev, c);
+	k_spin_unlock(&data->lock, key);
 
-	/* Another device can hold the bus, so wait until the block has left */
+	/* Another device can hold the bus, so wait for the transfer of this block */
 	end = sys_timepoint_calc(K_MSEC(CONFIG_TI_CC14XX_TIMEOUT_MS));
 	for (;;) {
 		key = k_spin_lock(&data->lock);
-		sent = sys_slist_is_empty(&data->tx_queue) && !data->xfer_active;
-		k_spin_unlock(&data->lock, key);
-		if (sent) {
-			break;
-		}
-		if (sys_timepoint_expired(end)) {
+		sent = (data->wake_tx == NULL);
+		ok = data->wake_ok;
+		if (!sent && sys_timepoint_expired(end)) {
+			data->wake_tx = NULL;
+			k_spin_unlock(&data->lock, key);
 			ret = -ETIMEDOUT;
 			LOG_ERR("%s: wake not sent (%d)", dev->name, ret);
 			goto out;
 		}
+		k_spin_unlock(&data->lock, key);
+		if (sent) {
+			break;
+		}
 		k_sleep(K_TICKS(1));
+	}
+	if (!ok) {
+		ret = -EIO;
+		LOG_ERR("%s: wake transfer failed (%d)", dev->name, ret);
+		goto out;
 	}
 	k_msleep(TI_CC14XX_BOOT_DELAY_MS);
 	ti_cc14xx_reset_link(dev);

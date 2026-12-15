@@ -159,7 +159,7 @@ static void ti_cc14xx_answer(const struct device *dev, const struct ti_cc14xx_re
 		ti_cc14xx_set_target(ev, map->cb, map->ctx, map->events);
 		/* Only the store this answers: the ID may hold a newer one by now */
 		cfg = ti_cc14xx_resolve_config(dev, map->id);
-		if ((cfg == NULL) || (cfg->reference != map->reference)) {
+		if ((cfg == NULL) || (cfg->gen != map->gen)) {
 			break;
 		}
 		if (!success && (map->req == TI_CC14XX_REQ_CONFIG_STORE)) {
@@ -178,6 +178,9 @@ static void ti_cc14xx_answer(const struct device *dev, const struct ti_cc14xx_re
 		ev->observed |= event;
 		ti_cc14xx_set_target(ev, map->cb, NULL, event);
 
+		if (map->req == TI_CC14XX_REQ_UTIL_TIME) {
+			data->time_sync_pending = false;
+		}
 		if ((map->req == TI_CC14XX_REQ_UTIL_POWER_MODE) && success &&
 		    (map->md == TI_CC14XX_POWER_MODE_SHUTDOWN)) {
 			ti_cc14xx_power_down_locked(dev);
@@ -438,14 +441,21 @@ static bool ti_cc14xx_dispatch(const struct device *dev, const struct ti_cc14xx_
 
 /*
  * A block was lost in either direction, so the TRX answers can no longer be
- * matched to the requests. Fail every pending request to its callback, so no
- * caller waits for an answer that cannot come, and report the transport error:
+ * matched to the requests. Fail every pending request to its callback, sent
+ * or still queued, so no caller waits for an answer that cannot come and
+ * nothing more is sent on the old link. Then report the transport error:
  * the application closes and opens the device to resynchronize.
  */
 void ti_cc14xx_link_lost(const struct device *dev)
 {
 	struct ti_cc14xx_data *data = dev->data;
 	struct ti_cc14xx_status_map *map;
+	k_spinlock_key_t key;
+
+	/* The requests not sent yet fail too, after the ones that were sent */
+	key = k_spin_lock(&data->lock);
+	ti_cc14xx_drop_pending_locked(dev);
+	k_spin_unlock(&data->lock, key);
 
 	while ((map = ti_cc14xx_pop_status_map(dev)) != NULL) {
 		ti_cc14xx_callback_t cb = map->cb;

@@ -487,6 +487,7 @@ int ti_cc14xx_set_power_mode(const struct device *dev, enum ti_cc14xx_power_mode
  * @retval -EBUSY Another call did not finish in time, or a callback called
  *         while another call runs.
  * @retval -ETIMEDOUT The wake did not get onto the SPI bus in time.
+ * @retval -EIO The SPI transfer of the wake failed.
  * @retval -EWOULDBLOCK Called from an ISR or a driver callback.
  */
 int ti_cc14xx_wake(const struct device *dev);

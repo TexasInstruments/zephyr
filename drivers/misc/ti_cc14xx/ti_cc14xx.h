@@ -80,8 +80,8 @@ struct ti_cc14xx_status_map {
 	/* Taken with the request, so the answer reports the request it belongs to */
 	const void *ctx;
 	uint64_t events;
-	/* Reference of a configuration store */
-	uint32_t reference;
+	/* Generation of the configuration store this request belongs to */
+	uint32_t gen;
 };
 
 struct ti_cc14xx_container {
@@ -129,6 +129,8 @@ struct ti_cc14xx_cfg_entry {
 	bool persisted;
 	uint16_t len;
 	uint32_t reference;
+	/* Tells one store of this ID from the next, also with the same reference */
+	uint32_t gen;
 	uint64_t events;
 	ti_cc14xx_callback_t cb;
 	const uint8_t *data;
@@ -179,6 +181,12 @@ struct ti_cc14xx_data {
 
 	ti_cc14xx_callback_t general_cb;
 	ti_cc14xx_callback_t capture_time_cb;
+	/* From ti_cc14xx_start_time_sync() until its answer, or the loss of the link */
+	bool time_sync_pending;
+	/* Block of ti_cc14xx_wake() until it has been on the bus, and how that went */
+	struct ti_cc14xx_container *wake_tx;
+	bool wake_ok;
+	uint32_t cfg_gen;
 	void *user_data;
 	uint8_t tid_tx;
 	uint8_t tid_ack;
@@ -222,6 +230,7 @@ void ti_cc14xx_register_config_locked(const struct device *dev, uint8_t id, cons
 void ti_cc14xx_send_streams(const struct device *dev);
 void ti_cc14xx_reset_link(const struct device *dev);
 void ti_cc14xx_power_down_locked(const struct device *dev);
+void ti_cc14xx_drop_pending_locked(const struct device *dev);
 void ti_cc14xx_on_cs_deassert(const struct device *dev, struct ti_cc14xx_container *tx);
 
 /* ti_cc14xx_spi.c */

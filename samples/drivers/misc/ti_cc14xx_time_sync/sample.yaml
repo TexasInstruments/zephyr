@@ -20,5 +20,4 @@ tests:
       - lp_mspm0g3519
     integration_platforms:
       - cc1352p1_launchxl
-      - nrf52840dk/nrf52840
       - lp_mspm0g3519

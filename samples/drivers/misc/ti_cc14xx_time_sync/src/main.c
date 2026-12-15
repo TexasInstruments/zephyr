@@ -229,9 +229,13 @@ static void time_sync_callback(const struct device *dev, const void *ctx,
 		memcpy(&trx_time_us, ls->params, sizeof(trx_time_us));
 		sync_count++;
 
-		LOG_INF("Time sync #%u: TRX time=%u us, Host time=%llu us, Offset=%lld us",
+		/*
+		 * The TRX time is 32 bits wide and wraps every 71.6 minutes, so the
+		 * offset is taken modulo 2^32: a wrap does not show up as drift.
+		 */
+		LOG_INF("Time sync #%u: TRX time=%u us, Host time=%llu us, Offset=%d us",
 			sync_count, trx_time_us, host_time_us,
-			(long long)((int64_t)host_time_us - (int64_t)trx_time_us));
+			(int32_t)((uint32_t)host_time_us - trx_time_us));
 #if HAS_LED
 		(void)gpio_pin_toggle_dt(&led);
 #endif

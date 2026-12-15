@@ -36,9 +36,10 @@ A device tree overlay must be provided to define the ti_cc14xx device node.
 .. warning::
 
    By default the sample erases the configuration that the transceiver keeps
-   in its flash, so that every run starts from a known state. To keep a
-   provisioned transceiver as it is, build with
-   ``-DCONFIG_SAMPLE_TI_CC14XX_ERASE_NV=n``.
+   in its flash, so that every run starts from a known state. Build with
+   ``-DCONFIG_SAMPLE_TI_CC14XX_ERASE_NV=n`` to skip the erase. The sample then
+   still stores and persists its own device and PHY configuration, so do not
+   run it on a transceiver whose stored configuration must stay as it is.
 
 For the CC1352P1 LaunchXL board:
 
@@ -81,9 +82,9 @@ The sample uses the following pin assignments on the CC1352R1 LaunchXL:
   - SPI0 SCLK: DIO10
   - SPI0 MISO: DIO8
   - SPI0 MOSI: DIO9
-  - CS:        DIO14
-  - RESET:     DIO15
-  - INT:       DIO13
+  - CS:        DIO11
+  - RESET:     DIO18
+  - INT:       DIO25
 
 For the nRF52840 DK board (requires flying wires):
 

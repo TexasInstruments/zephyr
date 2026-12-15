@@ -10,10 +10,11 @@ This sample demonstrates the TI CC14XX transceiver driver RX functionality. The 
 communicates with the transceiver device using a 4-wire SPI bus with a
 GPIO chip select and an additional interrupt pin (TRX_HOST_SPI_INT).
 The sample configures the transceiver for the Wi-SUN FSK PHY mode 2b and
-receives packets on 922.9 MHz with a repeating receive command. It logs the
+receives packets on 920.6 MHz with a repeating receive command. It logs the
 RSSI of every received packet and the packet count every 5 seconds. The
-:ref:`ti_cc14xx_tx_sample` transmits on 920.6 MHz: set
-``RX_FREQUENCY_KHZ`` to the same frequency to receive its packets.
+:ref:`ti_cc14xx_tx_sample` transmits on the same frequency, so the two samples
+work as a pair. A packet with more than 76 payload bytes, the length that
+sample sends, is logged as too long.
 
 Supported Hosts
 ***************
@@ -38,9 +39,10 @@ A device tree overlay must be provided to define the ti_cc14xx device node.
 .. warning::
 
    By default the sample erases the configuration that the transceiver keeps
-   in its flash, so that every run starts from a known state. To keep a
-   provisioned transceiver as it is, build with
-   ``-DCONFIG_SAMPLE_TI_CC14XX_ERASE_NV=n``.
+   in its flash, so that every run starts from a known state. Build with
+   ``-DCONFIG_SAMPLE_TI_CC14XX_ERASE_NV=n`` to skip the erase. The sample then
+   still stores and persists its own device and PHY configuration, so do not
+   run it on a transceiver whose stored configuration must stay as it is.
 
 For the CC1352P1 LaunchXL board:
 
@@ -83,9 +85,9 @@ The sample uses the following pin assignments on the CC1352R1 LaunchXL:
   - SPI0 SCLK: DIO10
   - SPI0 MISO: DIO8
   - SPI0 MOSI: DIO9
-  - CS:        DIO14
-  - RESET:     DIO15
-  - INT:       DIO13
+  - CS:        DIO11
+  - RESET:     DIO18
+  - INT:       DIO25
 
 For the nRF52840 DK board (requires flying wires):
 
@@ -135,7 +137,7 @@ Sample Output
    <inf> main: Storing device config (clock source 1)...
    <inf> main: Configuration loaded successfully
    <inf> main: Starting RX operation...
-   <inf> main: RX command started on 922900 kHz - listening for packets...
+   <inf> main: RX command started on 920600 kHz - listening for packets...
    <inf> main: Total packets received: 0
    <inf> main: RX packet #1 - RSSI: -45 dBm
    <inf> main: Total packets received: 1

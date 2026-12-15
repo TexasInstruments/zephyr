@@ -73,6 +73,8 @@ static atomic_t step_failed;
 static struct ti_cc14xx_req_cmd_store cmd_rx;
 static atomic_t cnt_rx_packets;
 static uint8_t rx_buffer[RX_PACKET_LENGTH];
+/* A part of the packet being received did not fit; only the stream callback uses it */
+static bool rx_overflow;
 
 #include "settings/rcl_settings.h"
 #define RF_CONFIG_SIZE (LRF_mainRegConfig_byteCount)
@@ -209,6 +211,12 @@ static void rx_stream_callback(const struct device *dev, const void *ctx,
 
 	if (TI_CC14XX_EVT_STREAM_STORE_OVERFLOW & events) {
 		LOG_WRN("RX packet does not fit the buffer, dropped");
+		rx_overflow = true;
+		return;
+	}
+	if ((TI_CC14XX_EVT_FINAL_STREAM_STORE_RECEIVED & events) && rx_overflow) {
+		/* The end of a packet whose start was dropped: the buffer has no header */
+		rx_overflow = false;
 		return;
 	}
 

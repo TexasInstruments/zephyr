@@ -19,7 +19,15 @@ transceiver time. The sample logs the offset between both clocks.
 It then transmits a 20-byte 2-GFSK packet on 868 MHz every 100 ms. Each
 transmit command uses an absolute time trigger on the transceiver clock, so
 the schedule needs no host time. Every 5 seconds the sample reads the time
-again and logs the offset, which shows the drift between both clocks.
+again and logs the offset, which shows the drift between both clocks. The
+transceiver time is 32 bits wide, so the offset is taken modulo 2^32.
+
+.. note::
+
+   One packet every 100 ms keeps the transmitter on air for more than 1% of
+   the time. That is meant for a bench setup with a cable or a shielded box.
+   Raise ``TX_INTERVAL_MS`` to meet the duty cycle limit of your region
+   before the sample transmits over the air.
 
 Supported Hosts
 ***************
@@ -44,9 +52,10 @@ A device tree overlay must be provided to define the ti_cc14xx device node.
 .. warning::
 
    By default the sample erases the configuration that the transceiver keeps
-   in its flash, so that every run starts from a known state. To keep a
-   provisioned transceiver as it is, build with
-   ``-DCONFIG_SAMPLE_TI_CC14XX_ERASE_NV=n``.
+   in its flash, so that every run starts from a known state. Build with
+   ``-DCONFIG_SAMPLE_TI_CC14XX_ERASE_NV=n`` to skip the erase. The sample then
+   still stores and persists its own device and PHY configuration, so do not
+   run it on a transceiver whose stored configuration must stay as it is.
 
 For the CC1352P1 LaunchXL board:
 
@@ -89,9 +98,9 @@ The sample uses the following pin assignments on the CC1352R1 LaunchXL:
   - SPI0 SCLK: DIO10
   - SPI0 MISO: DIO8
   - SPI0 MOSI: DIO9
-  - CS:        DIO14
-  - RESET:     DIO15
-  - INT:       DIO13
+  - CS:        DIO11
+  - RESET:     DIO18
+  - INT:       DIO25
 
 For the nRF52840 DK board (requires flying wires):
 

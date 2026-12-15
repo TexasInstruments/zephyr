@@ -21,7 +21,7 @@ LOG_MODULE_REGISTER(main, LOG_LEVEL_INF);
 #define TX_INTERVAL_US          (TX_INTERVAL_MS * USEC_PER_MSEC)
 #define SYNC_INTERVAL_MS        5000U
 /* Packets sent between two time syncs */
-#define TX_PER_SYNC             (SYNC_INTERVAL_MS / TX_INTERVAL_MS)
+#define TX_PER_SYNC             DIV_ROUND_UP(SYNC_INTERVAL_MS, TX_INTERVAL_MS)
 
 #define TX_CMD_SLOT  0U
 #define TX_STREAM_ID 0U

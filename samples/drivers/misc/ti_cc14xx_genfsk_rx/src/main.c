@@ -414,9 +414,9 @@ int main(void)
 	cmd_rx.params.rx.repeat = true;
 	cmd_rx.params.rx.search_strategy = TI_CC14XX_RX_SEARCH_SYNC;
 
-	ret = ti_cc14xx_register_rx_stream(ti_cc14xx_dev, RX_STREAM_ID, rx_buffer,
-					   sizeof(rx_buffer), rx_stream_callback,
-					   TI_CC14XX_EVT_FINAL_STREAM_STORE_RECEIVED);
+	ret = ti_cc14xx_register_rx_stream(
+		ti_cc14xx_dev, RX_STREAM_ID, rx_buffer, sizeof(rx_buffer), rx_stream_callback,
+		TI_CC14XX_EVT_FINAL_STREAM_STORE_RECEIVED | TI_CC14XX_EVT_STREAM_FLUSH_RECEIVED);
 	if (ret != 0) {
 		LOG_ERR("Failed to register the RX stream: %d", ret);
 		return 0;

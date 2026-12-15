@@ -60,4 +60,7 @@ SmartRF Studio marks both PHYs as experimental in this SDK version.
 5. Convert the `//` comments to block comments within 100 columns. Split the
    register tables into column groups that repeat the register columns, and
    keep one configuration word per line.
-6. Rebuild the sample and check that it reports received packets.
+6. Change `RF_CONFIG_REFERENCE` in `main.c`. The driver skips the store of a
+   table whose reference is already on the transceiver, so with the old value
+   a transceiver that persisted the old table keeps using it.
+7. Rebuild the sample and check that it reports received packets.

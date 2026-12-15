@@ -59,4 +59,7 @@ The sample uses 868.000 MHz with whitening disabled.
 5. Convert the `//` comments to block comments within 100 columns. Split the
    register tables into column groups that repeat the register columns, and
    keep one configuration word per line.
-6. Rebuild the sample and check it on the air.
+6. Change `RF_CONFIG_REFERENCE` in `main.c`. The driver skips the store of a
+   table whose reference is already on the transceiver, so with the old value
+   a transceiver that persisted the old table keeps using it.
+7. Rebuild the sample and check it on the air.

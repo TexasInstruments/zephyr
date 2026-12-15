@@ -391,6 +391,7 @@ static int ti_cc14xx_add_map(const struct device *dev, struct ti_cc14xx_containe
 	map->cb = tmpl->cb;
 	map->ctx = tmpl->ctx;
 	map->events = tmpl->events;
+	map->reference = tmpl->reference;
 	map->req = tmpl->req;
 	sys_slist_append(&c->maps, &map->node);
 
@@ -673,8 +674,8 @@ static int ti_cc14xx_send_fragment(const struct device *dev, uint8_t id, bool wa
 	map->md = md;
 	map->id = id;
 	map->cb = s->cb;
-	map->ctx = NULL;
-	map->events = 0U;
+	map->ctx = s->data;
+	map->events = s->events;
 	sys_slist_append(&c->maps, &map->node);
 
 	s->index = index + n;
@@ -936,6 +937,9 @@ static int ti_cc14xx_queue_config(const struct device *dev, uint8_t id, const ui
 			.md = r->md,
 			.id = id,
 			.cb = cb,
+			.ctx = buf,
+			.events = events,
+			.reference = reference,
 		};
 		ret = ti_cc14xx_add_map(dev, c, &tmpl);
 		if (ret < 0) {
@@ -1048,6 +1052,7 @@ int ti_cc14xx_continue_stream(const struct device *dev, uint8_t id, const uint8_
 			      uint16_t len, bool end_stream)
 {
 	struct ti_cc14xx_data *data = dev->data;
+	struct ti_cc14xx_stream saved = {0};
 	struct ti_cc14xx_stream *s;
 	k_spinlock_key_t key;
 	int ret;
@@ -1076,6 +1081,7 @@ int ti_cc14xx_continue_stream(const struct device *dev, uint8_t id, const uint8_
 		/* The previous part is still being sent */
 		ret = -EBUSY;
 	} else {
+		saved = *s;
 		s->data = buf;
 		s->len = len;
 		s->limit = ret;
@@ -1090,6 +1096,15 @@ int ti_cc14xx_continue_stream(const struct device *dev, uint8_t id, const uint8_
 	}
 
 	ret = ti_cc14xx_send_stream_start(dev, id);
+	if (ret < 0) {
+		/* Nothing of this part was queued: the caller can try it again */
+		key = k_spin_lock(&data->lock);
+		s = ti_cc14xx_resolve_stream(dev, id);
+		if ((s != NULL) && (s->data == buf) && (s->index == 0U)) {
+			*s = saved;
+		}
+		k_spin_unlock(&data->lock, key);
+	}
 
 out:
 	ti_cc14xx_exit(dev);
@@ -1121,6 +1136,7 @@ static int ti_cc14xx_queue_cmds(const struct device *dev,
 	struct ti_cc14xx_cmd saved[TI_CC14XX_MAX_COMMANDS];
 	struct ti_cc14xx_container *c = NULL;
 	struct ti_cc14xx_status_map tmpl;
+	struct ti_cc14xx_cmd *submit;
 	/* Slots stored by records in c, which is not sent yet */
 	uint32_t unsent = 0U;
 	k_spinlock_key_t key;
@@ -1233,6 +1249,14 @@ static int ti_cc14xx_queue_cmds(const struct device *dev,
 			.id = cmd_to_submit->slot,
 			.cb = cb,
 		};
+		/* Report the command that the slot holds now */
+		key = k_spin_lock(&data->lock);
+		submit = ti_cc14xx_resolve_cmd(dev, cmd_to_submit->slot);
+		if (submit != NULL) {
+			tmpl.ctx = submit->store;
+			tmpl.events = submit->events;
+		}
+		k_spin_unlock(&data->lock, key);
 		ret = ti_cc14xx_add_map(dev, c, &tmpl);
 		if (ret < 0) {
 			goto fail;
@@ -1297,6 +1321,8 @@ static int ti_cc14xx_cmd_req(const struct device *dev, uint8_t slot, uint8_t typ
 	cmd = ti_cc14xx_resolve_cmd(dev, slot);
 	if (cmd != NULL) {
 		tmpl.cb = cmd->cb;
+		tmpl.ctx = cmd->store;
+		tmpl.events = cmd->events;
 	}
 	k_spin_unlock(&data->lock, key);
 
@@ -1351,6 +1377,9 @@ int ti_cc14xx_persist_config(const struct device *dev, uint8_t id)
 	cfg = ti_cc14xx_resolve_config(dev, id);
 	if (cfg != NULL) {
 		tmpl.cb = cfg->cb;
+		tmpl.ctx = cfg->data;
+		tmpl.events = cfg->events;
+		tmpl.reference = cfg->reference;
 	}
 	k_spin_unlock(&data->lock, key);
 
@@ -1379,12 +1408,18 @@ int ti_cc14xx_start_time_sync(const struct device *dev, ti_cc14xx_callback_t cb)
 	k_spinlock_key_t key;
 	int ret;
 
+	/* One capture at a time: a second call must not take the first one's edge */
 	key = k_spin_lock(&data->lock);
+	if (data->capture_time_cb != NULL) {
+		k_spin_unlock(&data->lock, key);
+		LOG_ERR("%s: time sync already running (%d)", dev->name, -EBUSY);
+		return -EBUSY;
+	}
 	data->capture_time_cb = cb;
 	k_spin_unlock(&data->lock, key);
 
 	ret = ti_cc14xx_util_req(dev, &req, sizeof(req), TI_CC14XX_REQ_UTIL_TIME, 0U, cb);
-	if (ret < 0) {
+	if ((ret < 0) && (cb != NULL)) {
 		key = k_spin_lock(&data->lock);
 		data->capture_time_cb = NULL;
 		k_spin_unlock(&data->lock, key);
@@ -1441,7 +1476,11 @@ int ti_cc14xx_set_power_mode(const struct device *dev, enum ti_cc14xx_power_mode
 
 int ti_cc14xx_wake(const struct device *dev)
 {
+	struct ti_cc14xx_data *data = dev->data;
 	struct ti_cc14xx_container *c;
+	k_timepoint_t end;
+	k_spinlock_key_t key;
+	bool sent;
 	int ret;
 
 	/* The wait for the TRX to boot cannot run in an ISR or stall the SPI worker */
@@ -1464,6 +1503,23 @@ int ti_cc14xx_wake(const struct device *dev)
 
 	/* Asserting CS wakes the TRX; it then boots as after a reset */
 	ti_cc14xx_send_container(dev, c);
+
+	/* Another device can hold the bus, so wait until the block has left */
+	end = sys_timepoint_calc(K_MSEC(CONFIG_TI_CC14XX_TIMEOUT_MS));
+	for (;;) {
+		key = k_spin_lock(&data->lock);
+		sent = sys_slist_is_empty(&data->tx_queue) && !data->xfer_active;
+		k_spin_unlock(&data->lock, key);
+		if (sent) {
+			break;
+		}
+		if (sys_timepoint_expired(end)) {
+			ret = -ETIMEDOUT;
+			LOG_ERR("%s: wake not sent (%d)", dev->name, ret);
+			goto out;
+		}
+		k_sleep(K_TICKS(1));
+	}
 	k_msleep(TI_CC14XX_BOOT_DELAY_MS);
 	ti_cc14xx_reset_link(dev);
 

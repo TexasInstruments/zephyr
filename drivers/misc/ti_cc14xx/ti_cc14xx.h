@@ -74,10 +74,14 @@ struct ti_cc14xx_status_map {
 	/* More-data bit of a fragment, or the requested power mode */
 	uint8_t md;
 	uint8_t id;
+	/* Transaction ID of the block that carried the request */
+	uint8_t tid;
 	ti_cc14xx_callback_t cb;
-	/* Command store snapshot, so the answer reports the store it belongs to */
+	/* Taken with the request, so the answer reports the request it belongs to */
 	const void *ctx;
 	uint64_t events;
+	/* Reference of a configuration store */
+	uint32_t reference;
 };
 
 struct ti_cc14xx_container {
@@ -227,6 +231,7 @@ void ti_cc14xx_spi_close(const struct device *dev);
 void ti_cc14xx_spi_kick_locked(const struct device *dev);
 
 /* ti_cc14xx_rx.c */
+void ti_cc14xx_link_lost(const struct device *dev);
 void ti_cc14xx_rx_process(const struct device *dev, struct ti_cc14xx_container *tx,
 			  struct ti_cc14xx_container *rx, bool ok);
 

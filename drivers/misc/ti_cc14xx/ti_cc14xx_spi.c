@@ -131,6 +131,11 @@ void ti_cc14xx_spi_kick_locked(const struct device *dev)
 
 	/* The TRX answers the requests in the order they leave the host */
 	if (tx != NULL) {
+		struct ti_cc14xx_status_map *map;
+
+		SYS_SLIST_FOR_EACH_CONTAINER(&tx->maps, map, node) {
+			map->tid = tx->blk.header.host.tid_tx;
+		}
 		sys_slist_merge_slist(&data->status_queue, &tx->maps);
 	}
 }

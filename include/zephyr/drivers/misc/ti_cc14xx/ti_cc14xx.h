@@ -257,6 +257,10 @@ int ti_cc14xx_store_stream(const struct device *dev, uint8_t id, const uint8_t *
  * TI_CC14XX_RETENTION_FLUSH_STREAMING_CONTINUOUS, and its previous part must
  * be sent. On -ENOMEM or -EBUSY retry after TI_CC14XX_EVT_STREAM_FLUSH_RECEIVED.
  *
+ * TI_CC14XX_EVT_STREAM_STORE_COMPLETE is reported for every part, when the TRX
+ * has taken its last fragment: the data of that part is then free. The stream
+ * itself is complete with the part sent with @p end_stream.
+ *
  * @param dev Transceiver device.
  * @param id Stream ID used with ti_cc14xx_store_stream().
  * @param data Next part of the stream.
@@ -376,8 +380,8 @@ int ti_cc14xx_persist_config(const struct device *dev, uint8_t id);
  * @retval 0 Request queued.
  * @retval -ENOMEM No room on the host.
  * @retval -ENODEV The device is not open.
- * @retval -EBUSY Another call did not finish in time, or a callback called
- *         while another call runs.
+ * @retval -EBUSY A time synchronization is already running, another call did
+ *         not finish in time, or a callback called while another call runs.
  */
 int ti_cc14xx_start_time_sync(const struct device *dev, ti_cc14xx_callback_t cb);
 
@@ -482,6 +486,7 @@ int ti_cc14xx_set_power_mode(const struct device *dev, enum ti_cc14xx_power_mode
  * @retval -ENODEV The device is not open.
  * @retval -EBUSY Another call did not finish in time, or a callback called
  *         while another call runs.
+ * @retval -ETIMEDOUT The wake did not get onto the SPI bus in time.
  * @retval -EWOULDBLOCK Called from an ISR or a driver callback.
  */
 int ti_cc14xx_wake(const struct device *dev);

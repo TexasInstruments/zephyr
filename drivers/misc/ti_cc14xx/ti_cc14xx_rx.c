@@ -121,8 +121,6 @@ static void ti_cc14xx_answer(const struct device *dev, const struct ti_cc14xx_re
 	struct ti_cc14xx_data *data = dev->data;
 	bool success = (ls->status == TI_CC14XX_STATUS_SUCCESS);
 	struct ti_cc14xx_cfg_entry *cfg;
-	struct ti_cc14xx_stream *s;
-	struct ti_cc14xx_cmd *cmd;
 	k_spinlock_key_t key;
 	uint64_t event;
 
@@ -140,22 +138,16 @@ static void ti_cc14xx_answer(const struct device *dev, const struct ti_cc14xx_re
 		event = (map->req == TI_CC14XX_REQ_CMD_SUBMIT) ? TI_CC14XX_EVT_CMD_SUBMIT_COMPLETE
 							       : TI_CC14XX_EVT_STOP_STATUS;
 		ev->observed |= event;
-		cmd = ti_cc14xx_resolve_cmd(dev, map->id);
-		if (cmd != NULL) {
-			/* A stop is always reported to the command callback */
-			ti_cc14xx_set_target(
-				ev, map->cb, cmd->store,
-				cmd->events | ((map->req == TI_CC14XX_REQ_CMD_STOP) ? event : 0U));
-		}
+		/* A stop is always reported to the command callback */
+		ti_cc14xx_set_target(ev, map->cb, map->ctx,
+				     map->events |
+					     ((map->req == TI_CC14XX_REQ_CMD_STOP) ? event : 0U));
 		break;
 	case TI_CC14XX_REQ_STREAM_STORE:
 		if (map->md == 0U) {
 			ev->observed |= TI_CC14XX_EVT_STREAM_STORE_COMPLETE;
 		}
-		s = ti_cc14xx_resolve_stream(dev, map->id);
-		if (s != NULL) {
-			ti_cc14xx_set_target(ev, map->cb, s->data, s->events);
-		}
+		ti_cc14xx_set_target(ev, map->cb, map->ctx, map->events);
 		break;
 	case TI_CC14XX_REQ_CONFIG_STORE:
 	case TI_CC14XX_REQ_CONFIG_PERSIST:
@@ -164,13 +156,18 @@ static void ti_cc14xx_answer(const struct device *dev, const struct ti_cc14xx_re
 		} else if (map->md == 0U) {
 			ev->observed |= TI_CC14XX_EVT_CONFIG_STORE_COMPLETE;
 		}
+		ti_cc14xx_set_target(ev, map->cb, map->ctx, map->events);
+		/* Only the store this answers: the ID may hold a newer one by now */
 		cfg = ti_cc14xx_resolve_config(dev, map->id);
-		if (cfg != NULL) {
-			if ((map->req == TI_CC14XX_REQ_CONFIG_PERSIST) && success) {
-				/* The TRX keeps this configuration across a shutdown */
-				cfg->persisted = true;
-			}
-			ti_cc14xx_set_target(ev, map->cb, cfg->data, cfg->events);
+		if ((cfg == NULL) || (cfg->reference != map->reference)) {
+			break;
+		}
+		if (!success && (map->req == TI_CC14XX_REQ_CONFIG_STORE)) {
+			/* The TRX did not take it, so the next store must send it again */
+			cfg->id = TI_CC14XX_RESERVED_ID;
+		} else if (success && (map->req == TI_CC14XX_REQ_CONFIG_PERSIST)) {
+			/* The TRX keeps this configuration across a shutdown */
+			cfg->persisted = true;
 		}
 		break;
 	case TI_CC14XX_REQ_CONFIG_LIST:
@@ -197,7 +194,7 @@ static void ti_cc14xx_answer(const struct device *dev, const struct ti_cc14xx_re
 	k_spin_unlock(&data->lock, key);
 }
 
-static void ti_cc14xx_last_status(const struct device *dev, const struct ti_cc14xx_req *req,
+static bool ti_cc14xx_last_status(const struct device *dev, const struct ti_cc14xx_req *req,
 				  struct ti_cc14xx_event *ev)
 {
 	const struct ti_cc14xx_req_last_status *ls = (const struct ti_cc14xx_req_last_status *)req;
@@ -205,11 +202,11 @@ static void ti_cc14xx_last_status(const struct device *dev, const struct ti_cc14
 	/* The host sends no strobes, so a strobe answer matches no request */
 	uint8_t type = ls->strobe ? TI_CC14XX_REQ_UTIL_STROBE : ls->req;
 
-	if ((map == NULL) || (map->req != type)) {
+	if ((map == NULL) || (map->req != type) || (map->tid != ls->tid)) {
 		/* The answers are out of step with the requests: the link needs a reset */
-		LOG_ERR("%s: unexpected last status for request %u (%d)", dev->name, type, -EIO);
-		ti_cc14xx_general_event(dev, ev, TI_CC14XX_EVT_TRANSPORT_ERROR);
-		return;
+		LOG_ERR("%s: unexpected last status for request %u, transaction %u (%d)", dev->name,
+			type, ls->tid, -EIO);
+		return false;
 	}
 
 	if (ls->status != TI_CC14XX_STATUS_SUCCESS) {
@@ -219,6 +216,8 @@ static void ti_cc14xx_last_status(const struct device *dev, const struct ti_cc14
 	map = ti_cc14xx_pop_status_map(dev);
 	ti_cc14xx_answer(dev, ls, map, ev);
 	ti_cc14xx_free_status_map(dev, map);
+
+	return true;
 }
 
 static void ti_cc14xx_cmd_status(const struct device *dev, const struct ti_cc14xx_req *req,
@@ -307,6 +306,8 @@ static void ti_cc14xx_stream_flush(const struct device *dev, const struct ti_cc1
 		/* The TRX has room for the rest of the stream */
 		if (s->type == TI_CC14XX_STREAM_TX_START) {
 			s->type = TI_CC14XX_STREAM_TX_CONT;
+			/* The application continues the stream on this event */
+			ev->observed |= TI_CC14XX_EVT_STREAM_FLUSH_RECEIVED;
 		}
 		s->limit = s->len;
 		atomic_set_bit(&data->stream_pending, s->id);
@@ -375,7 +376,8 @@ static size_t ti_cc14xx_trx_req_min_len(uint8_t type)
 	}
 }
 
-static void ti_cc14xx_dispatch(const struct device *dev, const struct ti_cc14xx_req *req)
+/* Returns false when the records are out of step with the requests */
+static bool ti_cc14xx_dispatch(const struct device *dev, const struct ti_cc14xx_req *req)
 {
 	struct ti_cc14xx_data *data = dev->data;
 	struct ti_cc14xx_event ev = {0};
@@ -387,17 +389,19 @@ static void ti_cc14xx_dispatch(const struct device *dev, const struct ti_cc14xx_
 	 */
 	if (min_len == 0U) {
 		LOG_WRN("%s: ignoring request %u from the TRX", dev->name, req->header.request);
-		return;
+		return true;
 	}
 	if (req->header.len < min_len) {
 		LOG_ERR("%s: short record %u, len %u (%d)", dev->name, req->header.request,
 			req->header.len, -EIO);
-		return;
+		return false;
 	}
 
 	switch (req->header.request) {
 	case TI_CC14XX_REQ_LAST_STATUS:
-		ti_cc14xx_last_status(dev, req, &ev);
+		if (!ti_cc14xx_last_status(dev, req, &ev)) {
+			return false;
+		}
 		break;
 	case TI_CC14XX_REQ_CMD_STATUS:
 		ti_cc14xx_cmd_status(dev, req, &ev);
@@ -420,13 +424,16 @@ static void ti_cc14xx_dispatch(const struct device *dev, const struct ti_cc14xx_
 			((const struct ti_cc14xx_req_ping *)req)->ping_data);
 		break;
 	default:
-		ti_cc14xx_general_event(dev, &ev, TI_CC14XX_EVT_TRANSPORT_ERROR);
-		break;
+		/* The TRX reports a block it could not take */
+		LOG_ERR("%s: transport error record %u (%d)", dev->name, req->header.request, -EIO);
+		return false;
 	}
 
 	if ((ev.cb != NULL) && ((ev.subscribed & ev.observed) != 0U)) {
 		ev.cb(dev, ev.ctx, req, ev.observed, data->user_data);
 	}
+
+	return true;
 }
 
 /*
@@ -435,7 +442,7 @@ static void ti_cc14xx_dispatch(const struct device *dev, const struct ti_cc14xx_
  * caller waits for an answer that cannot come, and report the transport error:
  * the application closes and opens the device to resynchronize.
  */
-static void ti_cc14xx_link_lost(const struct device *dev)
+void ti_cc14xx_link_lost(const struct device *dev)
 {
 	struct ti_cc14xx_data *data = dev->data;
 	struct ti_cc14xx_status_map *map;
@@ -520,10 +527,14 @@ void ti_cc14xx_rx_process(const struct device *dev, struct ti_cc14xx_container *
 		    (req->header.len < sizeof(struct ti_cc14xx_req_header)) ||
 		    (req->header.len > left)) {
 			LOG_ERR("%s: bad record at %u of %u (%d)", dev->name, i, len, -EIO);
+			ti_cc14xx_link_lost(dev);
 			break;
 		}
 
-		ti_cc14xx_dispatch(dev, req);
+		if (!ti_cc14xx_dispatch(dev, req)) {
+			ti_cc14xx_link_lost(dev);
+			break;
+		}
 		i += req->header.len + TI_CC14XX_PADDING(req->header.len);
 	}
 }

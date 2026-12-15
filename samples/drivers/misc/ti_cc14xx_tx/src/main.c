@@ -471,6 +471,10 @@ int main(void)
 			TI_CC14XX_EVT_LAST_STATUS_ERROR | TI_CC14XX_EVT_STREAM_STORE_COMPLETE);
 		if (ret != 0) {
 			LOG_ERR("Failed to store stream: %d", ret);
+			if (ret == -ENETDOWN) {
+				/* The link is lost until the device is closed and opened */
+				break;
+			}
 			continue;
 		}
 		/*
@@ -484,6 +488,10 @@ int main(void)
 		ret = ti_cc14xx_submit_cmd(ti_cc14xx_dev, TX_CMD_SLOT);
 		if (ret != 0) {
 			LOG_ERR("Failed to submit TX command: %d", ret);
+			if (ret == -ENETDOWN) {
+				/* The link is lost until the device is closed and opened */
+				break;
+			}
 			continue;
 		}
 		if (wait_step(&cmd_submit_complete_sem, "TX command") != 0) {

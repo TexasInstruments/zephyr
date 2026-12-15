@@ -27,7 +27,8 @@ transceiver time is 32 bits wide, so the offset is taken modulo 2^32.
    One packet every 100 ms keeps the transmitter on air for more than 1% of
    the time. That is meant for a bench setup with a cable or a shielded box.
    Raise ``TX_INTERVAL_MS`` to meet the duty cycle limit of your region
-   before the sample transmits over the air.
+   before the sample transmits over the air. Up to 4 seconds work with the
+   step timeout of the sample.
 
 Supported Hosts
 ***************

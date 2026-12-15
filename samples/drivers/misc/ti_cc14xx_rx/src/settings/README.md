@@ -27,7 +27,7 @@ SUN FSK, 779 - 930 MHz, IEEE 802.15.4 SUN FSK, Wi-SUN Japan:
 - FEC in TX: off and on are included; the export default is off.
 - The export defaults are mode 2b FAN (100 kbps, modulation index 1.0) with
   the FAN compliant preamble, at 920.600 MHz and 5.0 dBm. The sample receives
-  mode 2b FAN at 922.900 MHz.
+  mode 2b FAN at 920.600 MHz.
 
 SUN OFDM, 779 - 930 MHz, IEEE 802.15.4 SUN OFDM, Wi-SUN Japan:
 

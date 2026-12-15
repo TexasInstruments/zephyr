@@ -48,6 +48,9 @@ LOG_MODULE_REGISTER(main, LOG_LEVEL_INF);
 
 #define STEP_TIMEOUT K_SECONDS(5)
 
+/* A transmit command completes one interval after its submit, within the step timeout */
+BUILD_ASSERT(TX_INTERVAL_MS <= 4000U, "raise STEP_TIMEOUT with TX_INTERVAL_MS");
+
 #define TI_CC14XX_NODE DT_NODELABEL(ti_cc14xx)
 
 #if !DT_NODE_EXISTS(TI_CC14XX_NODE)

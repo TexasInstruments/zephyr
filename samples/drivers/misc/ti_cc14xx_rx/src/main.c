@@ -211,7 +211,8 @@ static void rx_stream_callback(const struct device *dev, const void *ctx,
 
 	if (TI_CC14XX_EVT_STREAM_STORE_OVERFLOW & events) {
 		LOG_WRN("RX packet does not fit the buffer, dropped");
-		rx_overflow = true;
+		/* Skip the rest of this packet, unless this part is also its last */
+		rx_overflow = (TI_CC14XX_EVT_FINAL_STREAM_STORE_RECEIVED & events) == 0U;
 		return;
 	}
 	if ((TI_CC14XX_EVT_FINAL_STREAM_STORE_RECEIVED & events) && rx_overflow) {

@@ -174,6 +174,8 @@ struct ti_cc14xx_data {
 	bool trx_ready;
 	/* The link is lost: nothing is queued or sent until close and open */
 	bool link_down;
+	/* The transport error of this loss went to the application */
+	bool loss_reported;
 	/* INT asserted since the last transaction started */
 	bool int_pending;
 	struct ti_cc14xx_container *xfer_tx;
@@ -191,8 +193,8 @@ struct ti_cc14xx_data {
 	/* Block of ti_cc14xx_wake() until it has been on the bus, and how that went */
 	struct ti_cc14xx_container *wake_tx;
 	bool wake_ok;
-	/* ti_cc14xx_wake() gave up on a block it could not take back */
-	bool wake_late;
+	/* ti_cc14xx_wake() waits for the result of its block */
+	bool wake_wait;
 	uint32_t cfg_gen;
 	void *user_data;
 	uint8_t tid_tx;

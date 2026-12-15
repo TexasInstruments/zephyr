@@ -167,7 +167,8 @@ int ti_cc14xx_open(const struct device *dev, ti_cc14xx_callback_t general_cb, vo
  * @brief Stop the host protocol.
  *
  * Waits for running API calls and the SPI transfer in progress, then drops the
- * requests that were not sent. Call from a thread, not from a callback.
+ * requests that were not sent and the ones not answered, without calling
+ * their callbacks. Call from a thread, not from a callback.
  *
  * @param dev Transceiver device.
  *
@@ -505,7 +506,8 @@ int ti_cc14xx_set_power_mode(const struct device *dev, enum ti_cc14xx_power_mode
  * @retval -ENETDOWN The link is lost; close and open the device.
  * @retval -EBUSY Another call did not finish in time, or a callback called
  *         while another call runs.
- * @retval -ETIMEDOUT The wake did not get onto the SPI bus in time.
+ * @retval -ETIMEDOUT The wake did not get onto the SPI bus in time. If it could
+ *         not be withdrawn, the link is lost as well.
  * @retval -EIO The SPI transfer of the wake failed.
  * @retval -EWOULDBLOCK Called from an ISR or a driver callback.
  */

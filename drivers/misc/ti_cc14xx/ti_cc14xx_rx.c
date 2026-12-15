@@ -456,7 +456,8 @@ void ti_cc14xx_link_lost(const struct device *dev)
 
 	/* The requests not sent yet fail too, after the ones that were sent */
 	key = k_spin_lock(&data->lock);
-	first = !data->link_down;
+	first = !data->loss_reported;
+	data->loss_reported = true;
 	data->link_down = true;
 	ti_cc14xx_drop_pending_locked(dev);
 	k_spin_unlock(&data->lock, key);
@@ -476,9 +477,10 @@ void ti_cc14xx_link_lost(const struct device *dev)
 }
 
 /*
- * Ends the session for two cases the transfers do not see: a request that was
- * queued after the link went down, and a time synchronization whose answer
- * did not come, which would otherwise keep the next one out for good.
+ * Ends the session for the cases the transfers do not see: a request that was
+ * queued after the link went down, a wake that timed out with its block on
+ * the way to the bus, and a time synchronization whose answer did not come,
+ * which would otherwise keep the next one out for good.
  */
 void ti_cc14xx_lost_work(struct k_work *work)
 {

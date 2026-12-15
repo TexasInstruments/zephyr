@@ -334,7 +334,7 @@ static void ti_cc14xx_fail_container_locked(const struct device *dev, struct ti_
 	if (c == data->wake_tx) {
 		data->wake_tx = NULL;
 		data->wake_ok = false;
-		data->wake_late = false;
+		data->wake_wait = false;
 	}
 	sys_slist_merge_slist(&data->status_queue, &c->maps);
 	ti_cc14xx_free_container_locked(dev, c);
@@ -827,7 +827,7 @@ static void ti_cc14xx_teardown(const struct device *dev)
 	data->capture_time_cb = NULL;
 	data->time_sync_pending = false;
 	data->wake_tx = NULL;
-	data->wake_late = false;
+	data->wake_wait = false;
 	data->open_pending = false;
 	k_spin_unlock(&data->lock, key);
 }
@@ -859,8 +859,9 @@ int ti_cc14xx_open(const struct device *dev, ti_cc14xx_callback_t general_cb, vo
 	data->capture_time_cb = NULL;
 	data->time_sync_pending = false;
 	data->wake_tx = NULL;
-	data->wake_late = false;
+	data->wake_wait = false;
 	data->link_down = false;
+	data->loss_reported = false;
 	data->free_tx_containers = MIN(TI_CC14XX_NUM_CONTAINERS / 2U, TI_CC14XX_MAX_TX_CONTAINERS);
 	data->map_index = 0U;
 	ARRAY_FOR_EACH(data->maps, i) {
@@ -1492,9 +1493,18 @@ int ti_cc14xx_start_time_sync(const struct device *dev, ti_cc14xx_callback_t cb)
 		data->time_sync_pending = false;
 		k_spin_unlock(&data->lock, key);
 	} else {
-		/* No answer in time means the link is lost, which also ends this sync */
-		(void)k_work_reschedule_for_queue(&data->workq, &data->lost_work,
-						  K_MSEC(CONFIG_TI_CC14XX_TIMEOUT_MS));
+		/*
+		 * No answer in time means the link is lost, which also ends this sync.
+		 * The deadline is the one of the sync that runs now, which a callback
+		 * may have started after this one was answered.
+		 */
+		key = k_spin_lock(&data->lock);
+		if (data->time_sync_pending) {
+			(void)k_work_reschedule_for_queue(
+				&data->workq, &data->lost_work,
+				sys_timepoint_timeout(data->time_sync_end));
+		}
+		k_spin_unlock(&data->lock, key);
 	}
 
 	return ret;
@@ -1578,7 +1588,7 @@ int ti_cc14xx_wake(const struct device *dev)
 	key = k_spin_lock(&data->lock);
 	data->wake_tx = c;
 	data->wake_ok = false;
-	data->wake_late = false;
+	data->wake_wait = true;
 	ti_cc14xx_send_container_locked(dev, c);
 	k_spin_unlock(&data->lock, key);
 
@@ -1586,7 +1596,7 @@ int ti_cc14xx_wake(const struct device *dev)
 	end = sys_timepoint_calc(K_MSEC(CONFIG_TI_CC14XX_TIMEOUT_MS));
 	for (;;) {
 		key = k_spin_lock(&data->lock);
-		sent = (data->wake_tx == NULL);
+		sent = !data->wake_wait;
 		ok = data->wake_ok;
 		if (!sent && sys_timepoint_expired(end)) {
 			if ((sys_slist_peek_tail(&data->tx_queue) == &c->node) &&
@@ -1597,13 +1607,17 @@ int ti_cc14xx_wake(const struct device *dev)
 						       ? TI_CC14XX_TID_LAST
 						       : (data->tid_tx - 1U);
 				data->wake_tx = NULL;
+				data->wake_wait = false;
 				ti_cc14xx_free_container_locked(dev, c);
 			} else {
 				/*
-				 * On its way to the bus. The TRX then wakes with no call
-				 * that waits for its boot, so that transfer ends the link.
+				 * It cannot be taken back, so the TRX may wake with no
+				 * call that waits for its boot. The link ends here: the
+				 * worker sends nothing more and reports the loss.
 				 */
-				data->wake_late = true;
+				data->link_down = true;
+				(void)k_work_reschedule_for_queue(&data->workq, &data->lost_work,
+								  K_NO_WAIT);
 			}
 			k_spin_unlock(&data->lock, key);
 			ret = -ETIMEDOUT;

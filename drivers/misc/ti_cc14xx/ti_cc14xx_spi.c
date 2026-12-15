@@ -145,14 +145,12 @@ static void ti_cc14xx_xfer_done(const struct device *dev, struct ti_cc14xx_conta
 {
 	struct ti_cc14xx_data *data = dev->data;
 	k_spinlock_key_t key;
+	bool is_wake;
 
 	key = k_spin_lock(&data->lock);
-	if ((tx != NULL) && (tx == data->wake_tx)) {
-		/* A wake that its caller gave up on leaves the TRX and the host out of step */
-		ok = ok && !data->wake_late;
-		data->wake_ok = ok;
+	is_wake = (tx != NULL) && (tx == data->wake_tx);
+	if (is_wake) {
 		data->wake_tx = NULL;
-		data->wake_late = false;
 	}
 	if (data->spi_open) {
 		data->trx_ready = false;
@@ -170,6 +168,11 @@ static void ti_cc14xx_xfer_done(const struct device *dev, struct ti_cc14xx_conta
 
 	key = k_spin_lock(&data->lock);
 	data->xfer_active = false;
+	if (is_wake) {
+		/* The wake worked only if the block it brought back kept the link up */
+		data->wake_ok = ok && !data->link_down;
+		data->wake_wait = false;
+	}
 	(void)ti_cc14xx_pool_free_locked(dev, rx);
 	ti_cc14xx_spi_kick_locked(dev);
 	k_spin_unlock(&data->lock, key);
@@ -193,8 +196,19 @@ static void ti_cc14xx_xfer_work(struct k_work *work)
 	struct ti_cc14xx_container *rx = data->xfer_rx;
 	uint8_t first = data->xfer_len;
 	uint8_t tx_len = 0U;
+	k_spinlock_key_t key;
 	bool ok = false;
+	bool down;
 	int ret;
+
+	/* The link may have gone down after this transfer was queued: send nothing */
+	key = k_spin_lock(&data->lock);
+	down = data->link_down;
+	k_spin_unlock(&data->lock, key);
+	if (down) {
+		ti_cc14xx_xfer_done(dev, tx, rx, false);
+		return;
+	}
 
 	if (tx != NULL) {
 		tx_len = TI_CC14XX_HDR_LEN + tx->blk.header.host.len + TI_CC14XX_CRC_LEN;

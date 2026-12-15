@@ -31,6 +31,13 @@ Building and Running
 This sample can be built for any board that has SPI and GPIO support.
 A device tree overlay must be provided to define the ti_cc14xx device node.
 
+.. warning::
+
+   By default the sample erases the configuration that the transceiver keeps
+   in its flash, so that every run starts from a known state. To keep a
+   provisioned transceiver as it is, build with
+   ``-DCONFIG_SAMPLE_TI_CC14XX_ERASE_NV=n``.
+
 For the LP_EM_CC2745R10_Q1 board:
 
 .. code-block:: console

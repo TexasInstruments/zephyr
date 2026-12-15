@@ -249,24 +249,55 @@ ZTEST(ti_cc14xx, test_lost_answer)
 
 ZTEST(ti_cc14xx, test_config_rejected)
 {
-	static const uint32_t cfg[8] = {[0] = 0x11111111U};
+	/* Three fragments, so the first rejection comes without a store complete */
+	static const uint32_t cfg[64] = {[0] = 0x11111111U};
 	const uint64_t evts = TI_CC14XX_EVT_CONFIG_STORE_COMPLETE;
+	const int fragments = DIV_ROUND_UP(sizeof(cfg), 112U);
 
 	zassert_ok(ti_cc14xx_open(trx0, general_cb, &ans0));
 	trx_emul_set_status(emul0, TI_CC14XX_REQ_CONFIG_STORE, TI_CC14XX_STATUS_FAILURE);
 	zassert_ok(ti_cc14xx_store_config(trx0, 1U, (const uint8_t *)cfg, sizeof(cfg), 0xBBU, false,
 					  answer_cb, evts));
-	wait_answers(&ans0, 1);
-	zassert_true((ans0.events & TI_CC14XX_EVT_LAST_STATUS_ERROR) != 0U);
+	/* Every rejected fragment is reported, also to a caller that only asked for the end */
+	wait_answers(&ans0, fragments);
+	zassert_equal(atomic_get(&ans0.errors), fragments);
 
 	/* The TRX did not take it, so the same reference is sent again */
 	trx_emul_set_status(emul0, TI_CC14XX_REQ_CONFIG_STORE, TI_CC14XX_STATUS_SUCCESS);
 	zassert_ok(ti_cc14xx_store_config(trx0, 1U, (const uint8_t *)cfg, sizeof(cfg), 0xBBU, false,
 					  answer_cb, evts));
-	wait_answers(&ans0, 2);
+	wait_answers(&ans0, fragments + 1);
+	zassert_equal(atomic_get(&ans0.errors), fragments);
 	zassert_equal(ti_cc14xx_store_config(trx0, 1U, (const uint8_t *)cfg, sizeof(cfg), 0xBBU,
 					     false, answer_cb, evts),
 		      -EALREADY);
+}
+
+ZTEST(ti_cc14xx, test_time_sync)
+{
+	zassert_ok(ti_cc14xx_open(trx0, general_cb, &ans0));
+	for (int round = 1; round <= 2; round++) {
+		zassert_ok(ti_cc14xx_start_time_sync(trx0, answer_cb));
+		/* The capture at the chip select deassert, then the TRX time */
+		wait_answers(&ans0, 2 * round);
+	}
+	zassert_true((ans0.events & TI_CC14XX_EVT_CAPTURE_HOST_TIME) != 0U);
+	zassert_true((ans0.events & TI_CC14XX_EVT_RECEIVED_TRX_TIME) != 0U);
+	zassert_equal(atomic_get(&ans0.errors), 0);
+	check_stats(emul0);
+}
+
+ZTEST(ti_cc14xx, test_lost_link_fails_queued)
+{
+	zassert_ok(ti_cc14xx_open(trx0, general_cb, &ans0));
+	trx_emul_corrupt_next(emul0);
+	/* More requests than one block carries: some still wait when the link is lost */
+	for (int i = 0; i < NUM_PINGS; i++) {
+		zassert_ok(ti_cc14xx_ping(trx0, (uint8_t)i, answer_cb));
+	}
+	wait_answers(&ans0, NUM_PINGS);
+	zassert_true((ans0.events & TI_CC14XX_EVT_TRANSPORT_ERROR) != 0U);
+	zassert_true(atomic_get(&ans0.errors) > 0);
 }
 
 ZTEST(ti_cc14xx, test_config_store)

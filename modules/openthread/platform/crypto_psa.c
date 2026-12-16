@@ -118,6 +118,29 @@ static bool checkContext(otCryptoContext *aContext, size_t aMinSize)
 	return aContext != NULL && aContext->mContext != NULL && aContext->mContextSize >= aMinSize;
 }
 
+/*
+ * Without CONFIG_OPENTHREAD_PLATFORM_KEY_REF (always the case for an RCP) OpenThread passes a key
+ * as plain bytes in mKey and leaves mKeyRef unset. Import such a key as a volatile PSA key, so
+ * that it is never stored.
+ */
+static psa_status_t import_volatile_key(const otCryptoKey *aKey, psa_key_type_t aType,
+					psa_algorithm_t aAlg, psa_key_usage_t aUsage,
+					psa_key_id_t *aKeyId)
+{
+	psa_key_attributes_t attributes = PSA_KEY_ATTRIBUTES_INIT;
+	psa_status_t status;
+
+	psa_set_key_type(&attributes, aType);
+	psa_set_key_algorithm(&attributes, aAlg);
+	psa_set_key_usage_flags(&attributes, aUsage);
+	psa_set_key_lifetime(&attributes, PSA_KEY_LIFETIME_VOLATILE);
+
+	status = psa_import_key(&attributes, aKey->mKey, aKey->mKeyLength, aKeyId);
+	psa_reset_key_attributes(&attributes);
+
+	return status;
+}
+
 void otPlatCryptoInit(void)
 {
 	psa_crypto_init();
@@ -262,6 +285,23 @@ otError otPlatCryptoHmacSha256Start(otCryptoContext *aContext, const otCryptoKey
 	}
 
 	operation = aContext->mContext;
+
+	if (aKey->mKey != NULL) {
+		psa_key_id_t key_id;
+
+		status = import_volatile_key(aKey, PSA_KEY_TYPE_HMAC, PSA_ALG_HMAC(PSA_ALG_SHA_256),
+					     PSA_KEY_USAGE_SIGN_MESSAGE, &key_id);
+		if (status != PSA_SUCCESS) {
+			return psaToOtError(status);
+		}
+
+		status = psa_mac_sign_setup(operation, key_id, PSA_ALG_HMAC(PSA_ALG_SHA_256));
+		/* The operation keeps its own copy of the key material */
+		psa_destroy_key(key_id);
+
+		return psaToOtError(status);
+	}
+
 	status = psa_mac_sign_setup(operation, aKey->mKeyRef, PSA_ALG_HMAC(PSA_ALG_SHA_256));
 
 	return psaToOtError(status);
@@ -455,9 +495,22 @@ otError otPlatCryptoAesSetKey(otCryptoContext *aContext, const otCryptoKey *aKey
 	}
 
 	key_ref = aContext->mContext;
+
+#if !defined(CONFIG_OPENTHREAD_PLATFORM_KEY_REF)
+	/* Plain key bytes: import here, destroyed in otPlatCryptoAesFree() or on the next set key
+	 */
+	if (*key_ref != (psa_key_id_t)0) {
+		psa_destroy_key(*key_ref);
+		*key_ref = (psa_key_id_t)0;
+	}
+
+	return psaToOtError(import_volatile_key(aKey, PSA_KEY_TYPE_AES, PSA_ALG_ECB_NO_PADDING,
+						PSA_KEY_USAGE_ENCRYPT, key_ref));
+#else
 	*key_ref = aKey->mKeyRef;
 
 	return OT_ERROR_NONE;
+#endif
 }
 
 otError otPlatCryptoAesEncrypt(otCryptoContext *aContext, const uint8_t *aInput, uint8_t *aOutput)
@@ -480,6 +533,18 @@ otError otPlatCryptoAesEncrypt(otCryptoContext *aContext, const uint8_t *aInput,
 
 otError otPlatCryptoAesFree(otCryptoContext *aContext)
 {
+#if !defined(CONFIG_OPENTHREAD_PLATFORM_KEY_REF)
+	/* Without key references the key was imported by otPlatCryptoAesSetKey() */
+	if (checkContext(aContext, sizeof(psa_key_id_t))) {
+		psa_key_id_t *key_ref = aContext->mContext;
+
+		if (*key_ref != (psa_key_id_t)0) {
+			psa_destroy_key(*key_ref);
+			*key_ref = (psa_key_id_t)0;
+		}
+	}
+#endif
+
 	return OT_ERROR_NONE;
 }
 

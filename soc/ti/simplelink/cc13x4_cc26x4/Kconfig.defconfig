@@ -21,6 +21,11 @@ config SYS_CLOCK_TICKS_PER_SEC
 config NUM_IRQS
 	default 43
 
+# The CCFG sits at 0x50000000, far above the flash at 0x0. A raw binary would be gap-filled up to
+# it and grow to over 1 GB, so do not build one by default. Flash the .hex or the .elf instead.
+config BUILD_OUTPUT_BIN
+	default n
+
 config CORTEX_M_SYSTICK
 	default n
 

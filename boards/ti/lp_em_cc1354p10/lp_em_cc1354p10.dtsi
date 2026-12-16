@@ -116,3 +116,35 @@
 &rtc {
 	status = "okay";
 };
+
+&gpt0 {
+	status = "okay";
+};
+
+&counter0 {
+	status = "okay";
+};
+
+&gpt1 {
+	status = "okay";
+};
+
+&counter1 {
+	status = "okay";
+};
+
+&gpt2 {
+	status = "okay";
+};
+
+&counter2 {
+	status = "okay";
+};
+
+&gpt3 {
+	status = "okay";
+};
+
+&counter3 {
+	status = "okay";
+};

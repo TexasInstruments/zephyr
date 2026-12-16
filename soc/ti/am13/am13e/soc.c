@@ -6,6 +6,8 @@
 
 #include <soc.h>
 #include <zephyr/arch/common/sys_io.h>
+#include <zephyr/init.h>
+#include <zephyr/kernel.h>
 #include <soc_sysctl.h>
 
 #ifdef CONFIG_AM13E_SRAM_UNIFIED
@@ -34,3 +36,13 @@ void __noinline msp_delay_peripheral_startup(void)
 
 	__asm__ volatile(NOP_N_TIMES(CONFIG_MSPM0_PERIPH_STARTUP_DELAY));
 }
+
+#ifdef CONFIG_SOC_GSC_POLICY
+void soc_early_init_hook(void)
+{
+	/* A partly applied policy must not boot as if it were protected */
+	if (gsc_policy_apply() != 0) {
+		k_panic();
+	}
+}
+#endif

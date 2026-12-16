@@ -38,6 +38,27 @@
 		};
 	};
 
+	/*
+	 * The LP-EM-CC1354P10 has an on-board antenna switch (SKY13317) used to select the RF signal
+	 * port based on the PHY in use. The pins are driven by board_antenna.c, in the order of the
+	 * gpios property: 2.4 GHz, PA, Sub-1 GHz.
+	 *
+	 * Path        DIO34 DIO3 DIO35
+	 * =========== ===== ==== =====
+	 * Off         0     0    0
+	 * 2.4 GHz     1     0    0
+	 * Sub-1 GHz   0     0    1
+	 * PA          0     1    0
+	 */
+	antenna_mux0: antenna_mux0 {
+		compatible = "skyworks,sky13317";
+		status = "okay";
+		gpios = <&gpio0 34 GPIO_ACTIVE_HIGH>, <&gpio0 3 GPIO_ACTIVE_HIGH>,
+			<&gpio0 35 GPIO_ACTIVE_HIGH>;
+		pinctrl-0 = <&board_ant_24g_off &board_ant_pa_off &board_ant_subg_off>;
+		pinctrl-names = "default";
+	};
+
 	keys {
 		compatible = "gpio-keys";
 

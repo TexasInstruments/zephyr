@@ -18,6 +18,14 @@ config SOC_SERIES_CC13X4_CC26X4
 	select HAS_PM
 	select HAS_POWEROFF
 
+config CC13X2_CC26X2_HAS_CUSTOM_RF_HWATTRS
+	bool "Board defines custom RFCC26XX hwAttrs structure"
+	depends on SOC_SERIES_CC13X4_CC26X4
+	help
+	  The board defines its own RFCC26XX_hwAttrs structure (e.g., for custom antenna switching
+	  callback). The name is the one tested by the RF driver configuration in hal_ti
+	  (kernel/zephyr/dpl/config.c), which is shared with CC13x2 / CC26x2.
+
 menu "Customer Configuration (CCFG)"
 depends on SOC_SERIES_CC13X4_CC26X4
 

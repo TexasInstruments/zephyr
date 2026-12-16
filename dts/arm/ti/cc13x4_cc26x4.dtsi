@@ -9,6 +9,7 @@
 
 / {
 	chosen {
+		zephyr,entropy = &trng;
 		zephyr,flash-controller = &flash_controller;
 	};
 
@@ -103,6 +104,13 @@
 		pinctrl: pinctrl@40081000 {
 			compatible = "ti,cc13xx-cc26xx-pinctrl";
 			reg = <0x40081000 0x1000>;
+		};
+
+		trng: random@58028000 {
+			compatible = "ti,cc13xx-cc26xx-trng";
+			reg = <0x58028000 0x2000>;
+			interrupts = <33 0>;
+			status = "okay";
 		};
 
 		flash_controller: flash-controller@58030000 {

@@ -1,0 +1,80 @@
+# TI CC13x4 IEEE 802.15.4 (Sub-1 GHz) configuration options
+
+# Copyright (c) 2026 Texas Instruments Incorporated
+# SPDX-License-Identifier: Apache-2.0
+
+menuconfig IEEE802154_CC13X4_CC26X4_SUB_GHZ
+	bool "TI CC13x4 IEEE 802.15.4 Sub-1 GHz driver"
+	select CRC
+	# required for linking with PowerCC26X2_config in soc/ti/simplelink/cc13x4_cc26x4/power.c
+	select PM
+	default y
+	depends on DT_HAS_TI_CC13X4_CC26X4_IEEE802154_SUBGHZ_ENABLED
+	help
+	  Sub-1 GHz IEEE 802.15.4 driver (915 MHz band, channels 1 to 10) for the CC13x4 that uses
+	  the RF core IEEE command API. It supports automatic ACK with frame pending (source
+	  matching), ACK reception, CSMA-CA, energy detection and promiscuous mode.
+
+if IEEE802154_CC13X4_CC26X4_SUB_GHZ
+
+config IEEE802154_CC13X4_CC26X4_SUB_GHZ_NUM_RX_BUF
+	int "Number of RX buffers"
+	default 4
+	range 2 16
+	help
+	  Number of entries in the circular RX queue of the RF core. Frames are copied
+	  out of the queue from a work item, so a larger queue tolerates a busy system.
+	  During commissioning (DTLS handshake) frames arrive every 20 ms, a value of 16
+	  avoids RF_EventRxBufFull during bursts.
+
+config IEEE802154_CC13X4_CC26X4_SUB_GHZ_CS_THRESHOLD
+	int "Carrier Sense ED threshold in dBm"
+	default -90
+	help
+	  Energy detection (ED) threshold for clear channel assessment in the
+	  CSMA/CA algorithm and the energy scan.
+
+config IEEE802154_CC13X4_CC26X4_SUB_GHZ_INIT_PRIO
+	int "Initialization priority"
+	default 80
+	help
+	  Set the initialization priority number.
+
+config IEEE802154_CC13X4_CC26X4_SUB_GHZ_CSMA_CA_MAX_BO
+	int "CSMA maximum backoffs"
+	default NET_L2_IEEE802154_RADIO_CSMA_CA_MAX_BO if NET_L2_IEEE802154_RADIO_CSMA_CA
+	default 4
+	range 1 5
+	help
+	  The maximum number of backoffs the CSMA-CA algorithm will attempt
+	  before declaring a channel access failure.
+
+config IEEE802154_CC13X4_CC26X4_SUB_GHZ_CSMA_CA_MIN_BE
+	int "CSMA MAC minimum backoff exponent"
+	default NET_L2_IEEE802154_RADIO_CSMA_CA_MIN_BE if NET_L2_IEEE802154_RADIO_CSMA_CA
+	default 3
+	range 1 8
+	help
+	  The minimum value of the backoff exponent (BE) in the CSMA-CA
+	  algorithm.
+
+config IEEE802154_CC13X4_CC26X4_SUB_GHZ_CSMA_CA_MAX_BE
+	int "CSMA MAC maximum backoff exponent"
+	default NET_L2_IEEE802154_RADIO_CSMA_CA_MAX_BE if NET_L2_IEEE802154_RADIO_CSMA_CA
+	default 5
+	range 1 8
+	help
+	  The maximum value of the backoff exponent (BE) in the CSMA-CA
+	  algorithm.
+
+config IEEE802154_CC13X4_CC26X4_SUB_GHZ_DELAY_TRX_ACC
+	int "Clock accuracy of scheduled TX/RX in PPM"
+	default 10
+	range 0 255
+	help
+	  Accuracy reported to OpenThread (otPlatRadioGetCslAccuracy) for scheduled transmissions
+	  and receptions. OpenThread reads it for CSL, so it has to be set. The default is the value
+	  of XTAL_UNCERTAINTY in the TI ot-ti platform (src/radio.c), the ppm of the 32 kHz clock
+	  source. It varies with the low frequency clock of the design.
+
+endif # IEEE802154_CC13X4_CC26X4_SUB_GHZ

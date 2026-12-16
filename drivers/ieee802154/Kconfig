@@ -72,6 +72,7 @@ config IEEE802154_L2_PKT_INCL_FCS
 # zephyr-keep-sorted-start
 source "drivers/ieee802154/Kconfig.b91"
 source "drivers/ieee802154/Kconfig.cc1200"
+source "drivers/ieee802154/Kconfig.cc13x4_cc26x4"
 source "drivers/ieee802154/Kconfig.cc13xx_cc26xx"
 source "drivers/ieee802154/Kconfig.cc2520"
 source "drivers/ieee802154/Kconfig.dw1000"

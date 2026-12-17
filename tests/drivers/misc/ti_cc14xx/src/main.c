@@ -454,6 +454,11 @@ ZTEST(ti_cc14xx, test_cmd_store)
 	zassert_ok(ti_cc14xx_open(trx0, general_cb, &ans0));
 	zassert_equal(ti_cc14xx_submit_cmd(trx0, 0U), -EINVAL, "nothing stored");
 	zassert_equal(ti_cc14xx_store_cmds(trx0, &bad, 1U, NULL, answer_cb, 0U), -EINVAL);
+	/* A submit of a slot that holds no command, alone and behind a store */
+	zassert_equal(ti_cc14xx_store_cmds(trx0, NULL, 0U, &cmds[1], answer_cb, 0U), -EINVAL);
+	zassert_equal(ti_cc14xx_store_cmds(trx0, cmds, 1U, &cmds[1], answer_cb, 0U), -EINVAL);
+	zassert_equal(ti_cc14xx_submit_cmd(trx0, 0U), -EINVAL, "the store was not sent");
+	zassert_equal(atomic_get(&ans0.count), 0);
 
 	zassert_ok(ti_cc14xx_store_cmds(trx0, cmds, ARRAY_SIZE(cmds), &cmds[1], answer_cb,
 					TI_CC14XX_EVT_CMD_STORE_COMPLETE |

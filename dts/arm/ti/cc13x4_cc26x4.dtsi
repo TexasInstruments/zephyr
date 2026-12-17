@@ -56,6 +56,9 @@
 			reg = <0x40001000 0x1000>;
 			interrupts = <5 0>;
 			clocks = <&sysclk>;
+			/* uDMA channels are fixed by silicon: UART0 TX = 2, RX = 1 */
+			dmas = <&dma0 2 0>, <&dma0 1 0>;
+			dma-names = "tx", "rx";
 			status = "disabled";
 		};
 
@@ -64,6 +67,9 @@
 			reg = <0x4000b000 0x1000>;
 			interrupts = <36 0>;
 			clocks = <&sysclk>;
+			/* uDMA channels are fixed by silicon: UART1 TX = 6, RX = 5 */
+			dmas = <&dma0 6 0>, <&dma0 5 0>;
+			dma-names = "tx", "rx";
 			status = "disabled";
 		};
 
@@ -72,6 +78,9 @@
 			reg = <0x4000c000 0x1000>;
 			interrupts = <40 0>;
 			clocks = <&sysclk>;
+			/* uDMA channels are fixed by silicon: UART2 TX = 29, RX = 28 */
+			dmas = <&dma0 29 0>, <&dma0 28 0>;
+			dma-names = "tx", "rx";
 			status = "disabled";
 		};
 
@@ -80,6 +89,9 @@
 			reg = <0x4000d000 0x1000>;
 			interrupts = <41 0>;
 			clocks = <&sysclk>;
+			/* uDMA channels are fixed by silicon: UART3 TX = 31, RX = 30 */
+			dmas = <&dma0 31 0>, <&dma0 30 0>;
+			dma-names = "tx", "rx";
 			status = "disabled";
 		};
 

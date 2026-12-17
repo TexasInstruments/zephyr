@@ -14,4 +14,8 @@ supported:
   - gpio
   - uart
   - dma
+  - entropy
+  - flash
+  - nvs
+  - ieee802154
 vendor: ti

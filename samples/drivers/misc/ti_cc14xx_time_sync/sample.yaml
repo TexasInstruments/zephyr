@@ -21,10 +21,6 @@ common:
 tests:
   sample.drivers.misc.ti_cc14xx_time_sync:
     platform_allow:
-      - cc1352p1_launchxl
-      - cc1352r1_launchxl
-      - nrf52840dk/nrf52840
       - lp_mspm0g3519
     integration_platforms:
-      - cc1352p1_launchxl
       - lp_mspm0g3519

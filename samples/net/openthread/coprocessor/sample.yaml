@@ -37,3 +37,31 @@ tests:
     integration_platforms:
       - nrf52840dk/nrf52840
     extra_args: EXTRA_CONF_FILE=overlay-rcp.conf
+  sample.net.openthread.coprocessor.ncp.2g4:
+    build_only: true
+    platform_allow:
+      - lp_em_cc1354p10_1
+      - lp_em_cc1354p10_6
+  sample.net.openthread.coprocessor.ncp.subghz:
+    build_only: true
+    extra_args:
+      - EXTRA_CONF_FILE=overlay-subghz.conf
+      - EXTRA_DTC_OVERLAY_FILE=overlay-subghz.overlay
+    platform_allow:
+      - lp_em_cc1354p10_1
+      - lp_em_cc1354p10_6
+  sample.net.openthread.coprocessor.rcp.2g4:
+    build_only: true
+    extra_args:
+      - EXTRA_CONF_FILE=overlay-rcp.conf
+    platform_allow:
+      - lp_em_cc1354p10_1
+      - lp_em_cc1354p10_6
+  sample.net.openthread.coprocessor.rcp.subghz:
+    build_only: true
+    extra_args:
+      - EXTRA_CONF_FILE="overlay-rcp.conf;overlay-subghz.conf"
+      - EXTRA_DTC_OVERLAY_FILE=overlay-subghz.overlay
+    platform_allow:
+      - lp_em_cc1354p10_1
+      - lp_em_cc1354p10_6

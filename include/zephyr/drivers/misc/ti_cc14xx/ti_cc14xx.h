@@ -300,7 +300,7 @@ int ti_cc14xx_continue_stream(const struct device *dev, uint8_t id, const uint8_
  * @param events Events to report to cb.
  *
  * @retval 0 Requests queued.
- * @retval -EINVAL Invalid slot.
+ * @retval -EINVAL Invalid slot, or no command in the slot to submit.
  * @retval -ENOMEM No room on the host.
  * @retval -ENODEV The device is not open.
  * @retval -ENETDOWN The link is lost; close and open the device.

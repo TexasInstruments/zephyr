@@ -1218,6 +1218,20 @@ static int ti_cc14xx_queue_cmds(const struct device *dev,
 	if (num_cmds > TI_CC14XX_MAX_COMMANDS) {
 		return -EINVAL;
 	}
+	if (cmd_to_submit != NULL) {
+		/* The slot to submit must hold a command, or get one from this call */
+		key = k_spin_lock(&data->lock);
+		submit = ti_cc14xx_resolve_cmd(dev, cmd_to_submit->slot);
+		k_spin_unlock(&data->lock, key);
+		for (uint8_t i = 0U; (submit == NULL) && (i < num_cmds); i++) {
+			if (cmds[i].slot == cmd_to_submit->slot) {
+				submit = &data->cmds[cmds[i].slot];
+			}
+		}
+		if (submit == NULL) {
+			return -EINVAL;
+		}
+	}
 
 	ret = ti_cc14xx_wait_maps(dev, num_cmds + ((cmd_to_submit != NULL) ? 1U : 0U));
 	if (ret < 0) {

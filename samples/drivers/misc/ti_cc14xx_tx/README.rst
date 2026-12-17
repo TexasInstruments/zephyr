@@ -11,19 +11,14 @@ communicates with the transceiver device using a 4-wire SPI bus with a
 GPIO chip select and an additional interrupt pin (TRX_HOST_SPI_INT).
 The sample transmits RF packets at regular intervals.
 
-Supported Hosts
-***************
+Supported Host
+**************
 
 The CC14xx is a transceiver without an application processor of its own: any
-MCU with an SPI controller and three GPIOs can host it. The board overlays
-cover these hosts:
-
-- LP-EM-CC2745R10-Q1, CC1352P1 LaunchXL and CC1352R1 LaunchXL: SimpleLink
-  hosts, wired to the BP-EM-CC1407P-SE.
-- LP-MSPM0G3519: an MSPM0 host with the BP-EM-CC1407P-SE on BoosterPack
-  Module 1. It is the reference host for the Wi-SUN FAN stack on the CC14xx.
-- nRF52840 DK: a host outside TI, which shows that the driver uses only the
-  Zephyr SPI and GPIO APIs.
+MCU with an SPI controller and three GPIOs can host it. The sample has a board
+overlay for the LP-MSPM0G3519 with the BP-EM-CC1407P-SE on BoosterPack
+Module 1, the host on which it was tested. It is the reference host for the
+Wi-SUN FAN stack on the CC14xx.
 
 Building and Running
 ********************
@@ -39,36 +34,6 @@ A device tree overlay must be provided to define the ti_cc14xx device node.
    still stores and persists its own device and PHY configuration, so do not
    run it on a transceiver whose stored configuration must stay as it is.
 
-For the LP_EM_CC2745R10_Q1 board:
-
-.. code-block:: console
-
-   west build -b lp_em_cc2745r10_q1/cc2745r10_q1 samples/drivers/misc/ti_cc14xx_tx
-   west flash
-
-The sample uses the following pin assignments on the LP_EM_CC2745R10_Q1:
-  - SPI0 SCLK: DIO3
-  - SPI0 MISO: DIO4
-  - SPI0 MOSI: DIO5
-  - CS:        DIO7
-  - RESET:     DIO16
-  - INT:       DIO28
-
-For the CC1352P1 LaunchXL board:
-
-.. code-block:: console
-
-   west build -b cc1352p1_launchxl samples/drivers/misc/ti_cc14xx_tx
-   west flash
-
-The sample uses the following pin assignments on the CC1352P1 LaunchXL:
-  - SPI0 SCLK: DIO10
-  - SPI0 MISO: DIO8
-  - SPI0 MOSI: DIO9
-  - CS:        DIO11
-  - RESET:     DIO18
-  - INT:       DIO25
-
 For the LP-MSPM0G3519 board with the CC14xx on BoosterPack Module 1:
 
 .. code-block:: console
@@ -83,36 +48,6 @@ The sample uses the following pin assignments on the LP-MSPM0G3519:
   - CS:        PB6  (BP pin 18)
   - RESET:     PB4  (BP pin 36)
   - INT:       PA27 (BP pin 23)
-
-For the CC1352R1 LaunchXL board:
-
-.. code-block:: console
-
-   west build -b cc1352r1_launchxl samples/drivers/misc/ti_cc14xx_tx
-   west flash
-
-The sample uses the following pin assignments on the CC1352R1 LaunchXL:
-  - SPI0 SCLK: DIO10
-  - SPI0 MISO: DIO8
-  - SPI0 MOSI: DIO9
-  - CS:        DIO11
-  - RESET:     DIO18
-  - INT:       DIO25
-
-For the nRF52840 DK board (requires flying wires):
-
-.. code-block:: console
-
-   west build -b nrf52840dk/nrf52840 samples/drivers/misc/ti_cc14xx_tx
-   west flash
-
-The sample uses the following pin assignments on the nRF52840 DK:
-  - SPI1 SCLK: P0.31 (Arduino A5)
-  - SPI1 MOSI: P0.30 (Arduino A4)
-  - SPI1 MISO: P0.29 (Arduino A3)
-  - CS:        P0.28 (Arduino A2)
-  - RESET:     P1.1  (Arduino D0)
-  - INT:       P1.2  (Arduino D1)
 
 For other boards, create a board overlay file that defines the SPI bus
 and GPIO pins. The CS pin must be added to the SPI controller's cs-gpios

@@ -15,4 +15,8 @@ supported:
   - uart
   - dma
   - watchdog
+  - entropy
+  - flash
+  - nvs
+  - ieee802154
 vendor: ti

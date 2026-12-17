@@ -164,6 +164,8 @@ Network Co-Processor (NCP) for an OpenThread Border Router host. The host connec
 * RCP: add ``-DEXTRA_CONF_FILE=overlay-rcp.conf``.
 * NCP: build without the RCP overlay. The infrastructure interface is built in, because the
   border router agent needs it.
+* NCP as a Minimal Thread Device: add ``-DEXTRA_CONF_FILE=overlay-mtd.conf``. It joins a network
+  as a child and has no border routing.
 * Sub-1 GHz: add ``-DEXTRA_DTC_OVERLAY_FILE=overlay-subghz.overlay`` and
   ``-DEXTRA_CONF_FILE=overlay-subghz.conf``. It applies to the RCP and the NCP.
 

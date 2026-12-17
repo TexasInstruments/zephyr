@@ -519,14 +519,15 @@ jobs:
                 # printed into the console) cannot point at another job's files.
                 LOGS="$RUNNER_TEMP/board-logs"
                 BRES="$RUNNER_TEMP/build-results"
-                rm -rf "$LOGS" "$BRES"; mkdir -p "$LOGS" "$BRES"
+                LISTED="$RUNNER_TEMP/log-listed"
+                rm -rf "$LOGS" "$BRES" "$LISTED"; mkdir -p "$LOGS" "$BRES" "$LISTED"
                 PARENT="${JENKINS_JOB}#$(basename "${burl%/}")"
                 while read -r b u; do
                   p="/${u#*://*/}"
                   if [[ ! "$b" =~ ^[A-Za-z0-9_.-]+$ || ! "$p" =~ ^/job/[A-Za-z0-9_.%/-]+/[0-9]+/$ ]]; then
                     continue
                   fi
-                  if ! cause=$(curl -sf $JOPTS "${URL}${p}api/json?tree=actions%5Bcauses%5BupstreamProject,upstreamBuild%5D%5D"); then
+                  if ! cause=$(curl -sf $JOPTS "${URL}${p}api/json?tree=actions%5Bcauses%5BupstreamProject,upstreamBuild%5D%5D,artifacts%5BrelativePath%5D"); then
                     echo "Logs of $b: not fetched (could not read who started that build)"
                     continue
                   fi
@@ -537,10 +538,16 @@ jobs:
                     DETAIL=$(grep -vF "url=$u " <<< "$DETAIL" || true)
                     continue
                   fi
+                  # Whether the board saved a log.html, from Jenkins' artifact list:
+                  # known even when the download below fails.
+                  if jq -e '.artifacts[]? | select(.relativePath == "ci-artifacts/log.html")' \
+                       <<< "$cause" > /dev/null 2>&1; then
+                    touch "$LISTED/$b"
+                  fi
                   mkdir -p "$LOGS/$b"
                   kept=""
                   for f in log.html build.log; do
-                    if curl -sf $JOPTS -o "$LOGS/$b/$f" "${URL}${p}artifact/ci-artifacts/$f"; then
+                    if curl -sf --retry 2 $JOPTS -o "$LOGS/$b/$f" "${URL}${p}artifact/ci-artifacts/$f"; then
                       kept+=" $f"
                     else
                       rm -f "$LOGS/$b/$f"
@@ -548,7 +555,7 @@ jobs:
                   done
                   echo "Logs of $b:${kept:- not available}"
                   [[ -n "$kept" ]] || rm -rf "${LOGS:?}/$b"
-                  { curl -sf $JOPTS "${URL}${p}artifact/ci-artifacts/build-result.txt" || true; } \
+                  { curl -sf --retry 2 $JOPTS "${URL}${p}artifact/ci-artifacts/build-result.txt" || true; } \
                     | head -c 20 | tr -cd 'A-Z' > "$BRES/$b"
                 done < <(echo "$line" | awk '/^BOARD_RESULT:/ {
                            u = ""; for (f = 4; f <= NF && $f != "|"; f++) if ($f ~ /^url=/) u = substr($f, 5)
@@ -888,6 +895,11 @@ jobs:
             *)         ICON=":warning:";          HEAD="Board test pipeline error" ;;
           esac
 
+          # Boards whose Jenkins build saved a log.html (its artifact list).
+          LISTED_LOGS=" "
+          for f in "$RUNNER_TEMP"/log-listed/*; do
+            [[ -e "$f" ]] && LISTED_LOGS+="$(basename "$f") "
+          done
           # Boards whose log.html / build.log was kept in this run's artifact.
           HAVE_LOGS=" "; HAVE_BLOGS=" "
           for d in "$RUNNER_TEMP"/board-logs/*/; do
@@ -913,7 +925,7 @@ jobs:
             # The line is: BOARD_RESULT: <board> <result> job=.. build=.. name=.. | RESULT: ..
             # Read the fields by position, up to the "|".
             TABLE=$(echo "$DETAIL" | awk -v have="$HAVE_LOGS" -v haveb="$HAVE_BLOGS" -v logs="${LOGS_URL:-}" \
-                                        -v one="$ONE_LOG" -v oneb="$ONE_BLOG" -v builds="$BUILDS" '
+                                        -v one="$ONE_LOG" -v oneb="$ONE_BLOG" -v builds="$BUILDS" -v listed="$LISTED_LOGS" '
               # The value for this board in a " board=value ..." list, else "".
               function pick(list, board,   k, v) {
                 k = index(list, " " board "=");
@@ -936,12 +948,19 @@ jobs:
                 }
                 sub(/.*\//, "", job);
                 # Build: from twister (build-result.txt; a test that does not build
-                # fails the board job). Test: the board job result. A board with
-                # no affected test (UNSTABLE) builds nothing.
+                # fails the board job), "?" when the board build ran but its result
+                # could not be read. Test: the board job result. A board that passed
+                # and built nothing (NONE) shows "-" when no test was picked, and
+                # ALL SKIPPED when tests were picked but all skipped: its build
+                # saved a log.html, as Jenkins lists it.
                 bres = pick(builds, board);
                 build_cell = (bres == "SUCCESS" || bres == "FAILURE") ? bres : "-";
+                if (bres == "" && (res == "SUCCESS" || res == "FAILURE")) build_cell = "?";
                 test_cell = res;
-                if (res == "UNSTABLE") { build_cell = "-"; test_cell = "NO TESTS"; }
+                if (res == "UNSTABLE") { build_cell = "-"; test_cell = "-"; }
+                if (res == "SUCCESS" && bres == "NONE") {
+                  test_cell = (index(listed, " " board " ") > 0) ? "ALL SKIPPED" : "-";
+                }
                 l1 = link("log.html", pick(one, board), index(have, " " board " ") > 0);
                 l2 = link("build.log", pick(oneb, board), index(haveb, " " board " ") > 0);
                 log_cell = l1;
@@ -957,8 +976,22 @@ jobs:
                 printf "| %s | %s | %s | %s | %s |\n", board, build_cell, test_cell, build, log_cell;
               }')
             CONTENT=$(printf '| Board | Build | Test | Jenkins build | Logs |\n| --- | --- | --- | --- | --- |\n%s' "$TABLE")
-            if [[ "$RESULT" == "SUCCESS" ]] && ! echo "$TABLE" | grep -v '| NO TESTS |' | grep -q .; then
+            if [[ "$RESULT" == "SUCCESS" ]] && ! echo "$TABLE" | grep -vE '^\| [^|]+ \| - \| - \|' | grep -q .; then
               ICON=":heavy_minus_sign:"; HEAD="No board tests are affected by this change"
+            fi
+            # A line under the table for the marks it uses (Build and Test columns only).
+            NOTE=""
+            if echo "$TABLE" | grep -qE '^\| [^|]+ \| - \| - \|'; then
+              NOTE="\`-\` = no test on this board is affected by the change"
+            fi
+            if echo "$TABLE" | grep -qE '^\| [^|]+ \| - \| ALL SKIPPED \|'; then
+              NOTE="${NOTE:+$NOTE &middot; }ALL SKIPPED = tests were picked but none fit this board (see log.html)"
+            fi
+            if echo "$TABLE" | grep -qE '^\| [^|]+ \| \? \|'; then
+              NOTE="${NOTE:+$NOTE &middot; }? = the build result could not be read from Jenkins"
+            fi
+            if [[ -n "$NOTE" ]]; then
+              CONTENT=$(printf '%s\n\n%s' "$CONTENT" "$NOTE")
             fi
             if [[ -n "${LOGS_URL:-}" ]]; then
               CONTENT=$(printf '%s\n\nAll board logs (log.html and build.log) in one download: [board-logs](%s) (kept 14 days)' "$CONTENT" "$LOGS_URL")

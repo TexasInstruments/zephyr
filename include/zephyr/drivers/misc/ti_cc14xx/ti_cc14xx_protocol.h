@@ -26,7 +26,9 @@ extern "C" {
  * @ingroup ti_cc14xx_interface
  *
  * Records exchanged with the transceiver firmware. The layouts are fixed by the
- * firmware: field order, widths and enum values must not change.
+ * firmware: field order, widths and enum values must not change. The records
+ * are sent as they are laid out in memory, so the host must be little-endian
+ * like the firmware.
  * @{
  */
 

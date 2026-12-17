@@ -21,6 +21,13 @@
 
 LOG_MODULE_REGISTER(ti_cc14xx, CONFIG_TI_CC14XX_LOG_LEVEL);
 
+/*
+ * The records go on the wire as they are laid out in memory, and the TRX
+ * firmware is little-endian: the multi-byte fields and the bit-fields of the
+ * protocol header match it only on a little-endian host.
+ */
+BUILD_ASSERT(IS_ENABLED(CONFIG_LITTLE_ENDIAN), "The CC14xx protocol needs a little-endian host");
+
 /* The TRX firmware uses one-byte fields: check the wire layout */
 BUILD_ASSERT(sizeof(union ti_cc14xx_transaction_header) == 4U);
 BUILD_ASSERT(sizeof(struct ti_cc14xx_req_header) == 2U);

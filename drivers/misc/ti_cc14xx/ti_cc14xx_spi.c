@@ -279,6 +279,7 @@ int ti_cc14xx_spi_open(const struct device *dev)
 	struct ti_cc14xx_data *data = dev->data;
 	k_timepoint_t end;
 	k_spinlock_key_t key;
+	bool ready;
 	int ret;
 
 	key = k_spin_lock(&data->lock);
@@ -309,7 +310,14 @@ int ti_cc14xx_spi_open(const struct device *dev)
 
 	end = sys_timepoint_calc(K_MSEC(CONFIG_TI_CC14XX_TIMEOUT_MS));
 	k_timer_start(&data->ready_timer, K_USEC(TI_CC14XX_READY_DELAY_US), K_NO_WAIT);
-	while (!data->trx_ready) {
+	for (;;) {
+		/* The ready timer and the INT handler write the flag under the lock */
+		key = k_spin_lock(&data->lock);
+		ready = data->trx_ready;
+		k_spin_unlock(&data->lock, key);
+		if (ready) {
+			break;
+		}
 		if (sys_timepoint_expired(end)) {
 			ret = -ETIMEDOUT;
 			LOG_ERR("%s: TRX not ready after reset (%d)", dev->name, ret);

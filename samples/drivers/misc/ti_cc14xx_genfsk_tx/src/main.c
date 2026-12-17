@@ -28,7 +28,10 @@ LOG_MODULE_REGISTER(main, LOG_LEVEL_INF);
  */
 #define RF_CONFIG_REFERENCE 0x6F5C0001U
 
+/* Channel and power of the exported PHY, see src/settings/README.md */
 #define TX_FREQUENCY_KHZ 868000U
+/* An entry of the power table of the low-power PA */
+#define TX_POWER_DBM     5
 
 /* Clock defaults of the transceiver firmware for the BP-EM-CC1407P-SE */
 #define XOSC_CAP_TRIM   0x23U
@@ -353,7 +356,8 @@ int main(void)
 	cmd_tx.params.tx.stream_id = TX_STREAM_ID;
 	cmd_tx.params.tx.frequency = TX_FREQUENCY_KHZ;
 	cmd_tx.params.tx.modem = TI_CC14XX_MODEM_FSK;
-	cmd_tx.params.tx.power = TI_CC14XX_TX_POWER_USE_MAX;
+	cmd_tx.params.tx.power.dbm = TX_POWER_DBM;
+	cmd_tx.params.tx.power.fraction = 0U;
 
 	ret = ti_cc14xx_store_cmds(ti_cc14xx_dev, &cmd_tx, 1U, NULL, transmit_callback,
 				   TI_CC14XX_EVT_CMD_STATUS | TI_CC14XX_EVT_CMD_STORE_COMPLETE);

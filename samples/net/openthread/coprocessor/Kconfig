@@ -13,18 +13,19 @@ config NET_SAMPLE_APPLICATION_VERSION
 
 endmenu
 
-# An NCP runs border routing, which otbr-agent uses through the infrastructure interface
+# A full Thread device NCP runs border routing, which otbr-agent uses through the infrastructure
+# interface. A minimal Thread device cannot route, so it does not get these defaults.
 configdefault OPENTHREAD_BORDER_ROUTING
-	default y if OPENTHREAD_COPROCESSOR_NCP
+	default y if OPENTHREAD_COPROCESSOR_NCP && OPENTHREAD_FTD
 
 configdefault OPENTHREAD_BORDER_ROUTING_COUNTERS
-	default y if OPENTHREAD_COPROCESSOR_NCP
+	default y if OPENTHREAD_COPROCESSOR_NCP && OPENTHREAD_FTD
 
 configdefault OPENTHREAD_SLAAC
-	default y if OPENTHREAD_COPROCESSOR_NCP
+	default y if OPENTHREAD_COPROCESSOR_NCP && OPENTHREAD_FTD
 
 configdefault OPENTHREAD_NETDATA_PUBLISHER
-	default y if OPENTHREAD_COPROCESSOR_NCP
+	default y if OPENTHREAD_COPROCESSOR_NCP && OPENTHREAD_FTD
 
 configdefault OPENTHREAD_PING_SENDER
 	default y if OPENTHREAD_COPROCESSOR_NCP

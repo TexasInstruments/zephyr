@@ -58,10 +58,27 @@
 		#address-cells = <1>;
 		#size-cells = <0>;
 
-		cpu@0 {
+		cpu0: cpu@0 {
 			device_type = "cpu";
 			compatible = "arm,cortex-m33";
 			reg = <0>;
+			cpu-power-states = <&cc35xx_runtime_idle &cc35xx_standby>;
+		};
+
+		power-states {
+			cc35xx_runtime_idle: runtime-idle {
+				compatible = "zephyr,power-state";
+				power-state-name = "runtime-idle";
+				min-residency-us = <100>;
+				exit-latency-us = <0>;
+			};
+
+			cc35xx_standby: standby {
+				compatible = "zephyr,power-state";
+				power-state-name = "standby";
+				min-residency-us = <16000>;
+				exit-latency-us = <15000>;
+			};
 		};
 	};
 
@@ -224,6 +241,7 @@
 
 		uart0: uart@41240000 {
 			compatible = "ti,cc35xx-uart";
+			zephyr,disabling-power-states = <&cc35xx_standby>;
 			current-speed = <115200>;
 			reg = <0x41240000 0x1000>;
 			interrupts = <EXP_UARTA0 3>;
@@ -233,6 +251,7 @@
 
 		uart1: uart@41250000 {
 			compatible = "ti,cc35xx-uart";
+			zephyr,disabling-power-states = <&cc35xx_standby>;
 			current-speed = <115200>;
 			reg = <0x41250000 0x1000>;
 			interrupts = <EXP_UARTA1 3>;
@@ -242,6 +261,7 @@
 
 		timer0: gpt@41260000 {
 			compatible = "ti,cc35xx-lgpt";
+			zephyr,disabling-power-states = <&cc35xx_standby>;
 			reg = <0x41260000 0x8000>;
 			interrupts = <EXP_GPT0 0>;
 			clocks = <&gptimerclk>;
@@ -251,18 +271,21 @@
 
 			pwm0: pwm0 {
 				compatible = "ti,cc35xx-lgpt-pwm";
+				zephyr,disabling-power-states = <&cc35xx_standby>;
 				#pwm-cells = <3>;
 				status = "disabled";
 			};
 
 			pwm1: pwm1 {
 				compatible = "ti,cc35xx-lgpt-pwm";
+				zephyr,disabling-power-states = <&cc35xx_standby>;
 				#pwm-cells = <3>;
 				status = "disabled";
 			};
 
 			pwm2: pwm2 {
 				compatible = "ti,cc35xx-lgpt-pwm";
+				zephyr,disabling-power-states = <&cc35xx_standby>;
 				#pwm-cells = <3>;
 				status = "disabled";
 			};
@@ -270,6 +293,7 @@
 
 		timer1: gpt@41268000 {
 			compatible = "ti,cc35xx-lgpt";
+			zephyr,disabling-power-states = <&cc35xx_standby>;
 			reg = <0x41268000 0x8000>;
 			interrupts = <EXP_GPT1 0>;
 			clocks = <&gptimerclk>;
@@ -279,18 +303,21 @@
 
 			pwm3: pwm0 {
 				compatible = "ti,cc35xx-lgpt-pwm";
+				zephyr,disabling-power-states = <&cc35xx_standby>;
 				#pwm-cells = <3>;
 				status = "disabled";
 			};
 
 			pwm4: pwm1 {
 				compatible = "ti,cc35xx-lgpt-pwm";
+				zephyr,disabling-power-states = <&cc35xx_standby>;
 				#pwm-cells = <3>;
 				status = "disabled";
 			};
 
 			pwm5: pwm2 {
 				compatible = "ti,cc35xx-lgpt-pwm";
+				zephyr,disabling-power-states = <&cc35xx_standby>;
 				#pwm-cells = <3>;
 				status = "disabled";
 			};
@@ -305,6 +332,7 @@
 
 		adc0: adc@412b0000 {
 			compatible = "ti,cc35xx-adc";
+			zephyr,disabling-power-states = <&cc35xx_standby>;
 			reg = <0x412b0000 0x2000>;
 			interrupts = <EXP_ADC 3>;
 			status = "disabled";
@@ -334,6 +362,7 @@
 
 		hsm: hsm@41b00000 {
 			compatible = "ti,cc35xx-hsm";
+			zephyr,disabling-power-states = <&cc35xx_standby>;
 			interrupts = <EXP_HSM 2>;
 			reg = <0x41b00000 0x100000>;
 			#address-cells = <1>;
@@ -414,6 +443,7 @@
 
 		spi0: spi@41220000 {
 			compatible = "ti,cc35xx-spi";
+			zephyr,disabling-power-states = <&cc35xx_standby>;
 			#address-cells = <1>;
 			#size-cells = <0>;
 			reg = <0x41220000 0x10000>;
@@ -424,6 +454,7 @@
 
 		spi1: spi@41230000 {
 			compatible = "ti,cc35xx-spi";
+			zephyr,disabling-power-states = <&cc35xx_standby>;
 			#address-cells = <1>;
 			#size-cells = <0>;
 			reg = <0x41230000 0x10000>;
@@ -433,6 +464,7 @@
 
 		i2c0: i2c@41200000 {
 			compatible = "ti,cc35xx-i2c";
+			zephyr,disabling-power-states = <&cc35xx_standby>;
 			#address-cells = <1>;
 			#size-cells = <0>;
 			reg = <0x41200000 0x10000>;
@@ -443,6 +475,7 @@
 
 		i2c1: i2c@41210000 {
 			compatible = "ti,cc35xx-i2c";
+			zephyr,disabling-power-states = <&cc35xx_standby>;
 			#address-cells = <1>;
 			#size-cells = <0>;
 			reg = <0x41210000 0x10000>;
@@ -453,6 +486,7 @@
 
 		i2s0: i2s@41270000 {
 			compatible = "ti,cc35xx-i2s";
+			zephyr,disabling-power-states = <&cc35xx_standby>;
 			#address-cells = <1>;
 			#size-cells = <0>;
 			reg = <0x41270000 DT_SIZE_K(64)>;
@@ -462,6 +496,7 @@
 
 		can0: can@412a0000 {
 			compatible = "ti,cc35xx-can";
+			zephyr,disabling-power-states = <&cc35xx_standby>;
 			#address-cells = <1>;
 			#size-cells = <0>;
 			reg = <0x412a0000 DT_SIZE_K(64)>, <0x412a1000 DT_SIZE_K(4)>;
@@ -476,6 +511,7 @@
 
 		sdhc: sdhc@412c0000 {
 			compatible = "ti,cc35xx-sdhc";
+			zephyr,disabling-power-states = <&cc35xx_standby>;
 			reg = <0x412c0000 DT_SIZE_K(64)>;
 			base-bus-freq = <DT_FREQ_M(40)>;
 			interrupts = <13 0>;

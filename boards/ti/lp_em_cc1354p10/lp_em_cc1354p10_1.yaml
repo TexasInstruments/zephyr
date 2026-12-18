@@ -14,4 +14,9 @@ supported:
   - gpio
   - uart
   - dma
+  - entropy
+  - flash
+  - nvs
+  - ieee802154
+  - netif:openthread
 vendor: ti

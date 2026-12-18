@@ -9,6 +9,7 @@
 
 / {
 	chosen {
+		zephyr,entropy = &trng;
 		zephyr,flash-controller = &flash_controller;
 	};
 
@@ -55,6 +56,9 @@
 			reg = <0x40001000 0x1000>;
 			interrupts = <5 0>;
 			clocks = <&sysclk>;
+			/* uDMA channels are fixed by silicon: UART0 TX = 2, RX = 1 */
+			dmas = <&dma0 2 0>, <&dma0 1 0>;
+			dma-names = "tx", "rx";
 			status = "disabled";
 		};
 
@@ -63,6 +67,9 @@
 			reg = <0x4000b000 0x1000>;
 			interrupts = <36 0>;
 			clocks = <&sysclk>;
+			/* uDMA channels are fixed by silicon: UART1 TX = 6, RX = 5 */
+			dmas = <&dma0 6 0>, <&dma0 5 0>;
+			dma-names = "tx", "rx";
 			status = "disabled";
 		};
 
@@ -71,6 +78,9 @@
 			reg = <0x4000c000 0x1000>;
 			interrupts = <40 0>;
 			clocks = <&sysclk>;
+			/* uDMA channels are fixed by silicon: UART2 TX = 29, RX = 28 */
+			dmas = <&dma0 29 0>, <&dma0 28 0>;
+			dma-names = "tx", "rx";
 			status = "disabled";
 		};
 
@@ -79,6 +89,9 @@
 			reg = <0x4000d000 0x1000>;
 			interrupts = <41 0>;
 			clocks = <&sysclk>;
+			/* uDMA channels are fixed by silicon: UART3 TX = 31, RX = 30 */
+			dmas = <&dma0 31 0>, <&dma0 30 0>;
+			dma-names = "tx", "rx";
 			status = "disabled";
 		};
 
@@ -105,6 +118,13 @@
 			reg = <0x40081000 0x1000>;
 		};
 
+		trng: random@58028000 {
+			compatible = "ti,cc13xx-cc26xx-trng";
+			reg = <0x58028000 0x2000>;
+			interrupts = <33 0>;
+			status = "okay";
+		};
+
 		flash_controller: flash-controller@58030000 {
 			compatible = "ti,cc13xx-cc26xx-flash-controller";
 			reg = <0x58030000 0x4000>;
@@ -114,7 +134,7 @@
 			flash0: flash@0 {
 				compatible = "soc-nv-flash";
 				erase-block-size = <DT_SIZE_K(2)>;
-				write-block-size = <1>;
+				write-block-size = <16>;
 			};
 		};
 
@@ -122,6 +142,27 @@
 			compatible = "ti,cc13xx-cc26xx-rtc-timer";
 			reg = <0x58092000 0x1000>;
 			interrupts = <4 0>;
+		};
+
+		radio: radio@40040000 {
+			compatible = "ti,cc13xx-cc26xx-radio";
+			status = "disabled";
+
+			reg = <0x40040000 0x1000
+			       0x40041000 0x2000
+			       0x40043000 0x1000
+			       0x40044000 0x1000>;
+			reg-names = "RFC_PWR", "RFC_DBELL", "RFC_RAT", "RFC_FSCA";
+
+			ieee802154: ieee802154 {
+				compatible = "ti,cc13x4-cc26x4-ieee802154";
+				status = "disabled";
+			};
+
+			ieee802154_subghz: ieee802154_subghz {
+				compatible = "ti,cc13x4-cc26x4-ieee802154-subghz";
+				status = "disabled";
+			};
 		};
 	};
 };

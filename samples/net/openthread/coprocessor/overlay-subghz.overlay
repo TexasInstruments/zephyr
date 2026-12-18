@@ -1,0 +1,28 @@
+/*
+ * Copyright (c) 2026 Texas Instruments Incorporated
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
+ * OpenThread RCP on Sub-1 GHz (915 MHz O-QPSK, channels 1 to 10) instead of 2.4 GHz.
+ *
+ * The RF core runs one PHY at a time, so the application selects the band. Use it together with
+ * overlay-rcp.conf and overlay-subghz.conf:
+ *   -DEXTRA_DTC_OVERLAY_FILE=overlay-subghz.overlay \
+ *   -DEXTRA_CONF_FILE="overlay-rcp.conf;overlay-subghz.conf"
+ */
+
+/ {
+	chosen {
+		zephyr,ieee802154 = &ieee802154_subghz;
+	};
+};
+
+&ieee802154 {
+	status = "disabled";
+};
+
+&ieee802154_subghz {
+	status = "okay";
+};

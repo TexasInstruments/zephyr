@@ -9,9 +9,13 @@ int main(void)
 {
 	int k_idle_min_residency_time =
 		DT_PROP(DT_PATH(zephyr_user), k_idle_state_min_residency_time);
-	int stop0_min_residency_time = DT_PROP(DT_NODELABEL(stop0), min_residency_us);
-	int stop1_min_residency_time = DT_PROP(DT_NODELABEL(stop1), min_residency_us);
-	int stop2_min_residency_time = DT_PROP(DT_NODELABEL(stop2), min_residency_us);
+	/* The policy only enters a state if the sleep covers its residency and exit latency */
+	int stop0_min_residency_time = DT_PROP(DT_NODELABEL(stop0), min_residency_us) +
+				       DT_PROP_OR(DT_NODELABEL(stop0), exit_latency_us, 0);
+	int stop1_min_residency_time = DT_PROP(DT_NODELABEL(stop1), min_residency_us) +
+				       DT_PROP_OR(DT_NODELABEL(stop1), exit_latency_us, 0);
+	int stop2_min_residency_time = DT_PROP(DT_NODELABEL(stop2), min_residency_us) +
+				       DT_PROP_OR(DT_NODELABEL(stop2), exit_latency_us, 0);
 
 	while (1) {
 		printk("\nGoing to k_cpu_idle.\n");

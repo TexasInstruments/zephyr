@@ -3,7 +3,9 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  */
-#if defined(CONFIG_SOC_SERIES_CC27XX) || defined(CONFIG_SOC_SERIES_CC23X0)
+#if defined(CONFIG_SOC_SERIES_CC27XX) || \
+    defined(CONFIG_SOC_SERIES_CC23X0) || \
+    defined(CONFIG_SOC_SERIES_CC23X1)
 #define DT_DRV_COMPAT ti_lpf3_rng
 #else
 #error "No compatible devicetree nodes"

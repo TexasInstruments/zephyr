@@ -3,6 +3,8 @@
 # Copyright (c) 2026 Texas Instruments
 # SPDX-License-Identifier: Apache-2.0
 
+rsource "../../mspm_am13/Kconfig"
+
 config SOC_SERIES_MSPM33C
 	select ARM
 	select CPU_CORTEX_M33

@@ -1,0 +1,93 @@
+name: Approvals Check
+
+# Require MIN_APPROVALS approvals from the listed reviewers. Reviewers need no
+# write access: approvals are read from the reviews API, so external
+# contributors can be listed. The result is posted as the "Approvals" commit
+# status, which the branch ruleset must require.
+#
+# workflow_run always executes the workflow file from the default branch, so a
+# PR cannot change the list or the check that judges it.
+
+on:
+  workflow_run:
+    workflows: ["Approvals Trigger"]
+    types: [completed]
+
+permissions:
+  actions: read
+  pull-requests: read
+  statuses: write
+
+# Serialize the checks of one PR head, so that a slow run cannot post its
+# result after a newer review event (for example a dismissed approval) has
+# posted its own. Every run recomputes from the live reviews, so a queued run
+# replacing an older queued run loses nothing.
+concurrency:
+  group: approvals-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
+
+env:
+  MIN_APPROVALS: 2
+  # One GitHub login per line. Initially the members of the zephyr-developers
+  # team, kept as a static list so that external contributors can be added.
+  APPROVERS: |
+    glneo
+    SeanLyonsTI
+    natto1784
+    ti-il-danils
+    vvnpais
+    Sunil-Hegde
+    s-m33r
+    adityachopra29
+    venkatesan-krishnamoorthy
+    vmyklebust
+    JoseThomasTI
+    LarsMorstadTI
+    soumya-TI
+    Yash-Srivastava-TI
+    VeeruPrudhvi
+    DavidFoscaTI
+    Aman-Lachhiramka-ti
+    yogeshhegde
+    Tejas-Garg-ti
+    AdityaShankarTI
+    PatrickJosephTI
+    RoniTI-develop
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    if: github.event.workflow_run.conclusion == 'success'
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: pr_number
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+
+      - name: Count approvals from the list
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          PR=$(tr -dc '0-9' < pr_number)
+          read -r HEAD AUTHOR < <(gh api "repos/$REPO/pulls/$PR" \
+            --jq '[.head.sha, .user.login] | @tsv')
+          printf '%s\n' "$APPROVERS" | sed '/^$/d' > list.txt
+          # Fetch first, so that a failed request fails the job instead of
+          # looking like zero approvals.
+          gh api --paginate "repos/$REPO/pulls/$PR/reviews" > reviews.json
+          # Latest effective review per user, on the current head commit only,
+          # so a push after an approval resets the count. Comment-only reviews
+          # do not withdraw an approval; changes requested and dismissals do.
+          jq -r --arg head "$HEAD" '
+            .[] | select(.commit_id == $head)
+                | select(.state | IN("APPROVED", "CHANGES_REQUESTED", "DISMISSED"))
+                | [.user.login, .state] | @tsv' reviews.json \
+            | awk '{s[$1]=$2} END{for(u in s) if(s[u]=="APPROVED") print u}' > approved.txt
+          n=$(grep -ixFf list.txt approved.txt | grep -ixvF "$AUTHOR" | wc -l || true)
+          echo "approvals from the list: $n (need $MIN_APPROVALS)"
+          if [ "$n" -ge "$MIN_APPROVALS" ]; then state=success; else state=pending; fi
+          gh api "repos/$REPO/statuses/$HEAD" -f state="$state" -f context=Approvals \
+            -f description="$n of $MIN_APPROVALS approvals from the approver list"

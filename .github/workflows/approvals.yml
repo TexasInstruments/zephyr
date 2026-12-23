@@ -75,10 +75,16 @@ jobs:
       - name: Read PR number
         id: pr
         env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
           PR_INPUT: ${{ inputs.pr_number }}
+          RUN_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+          RUN_EVENT: ${{ github.event.workflow_run.event }}
         run: |
           set -euo pipefail
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            # Started by someone with write access, nothing to verify.
             PR=$PR_INPUT
           else
             PR=$(tr -dc '0-9' < pr_number)
@@ -86,6 +92,25 @@ jobs:
           case "$PR" in
             ''|*[!0-9]*) echo "::error::Invalid PR number"; exit 1;;
           esac
+          if [ "$GITHUB_EVENT_NAME" = workflow_run ]; then
+            # The artifact is written by the workflow run of the PR, which the
+            # PR author controls, so the number is only a hint. Use it only if
+            # that PR really is the one the run was started for. The head
+            # commit is set by GitHub for both events. The head repository is
+            # reported as the fork by pull_request runs but as this repository
+            # by pull_request_review runs, so it is only compared for the
+            # first.
+            read -r sha repo < <(gh api "repos/$REPO/pulls/$PR" \
+              --jq '[.head.sha, .head.repo.full_name] | @tsv')
+            if [ "$sha" != "$RUN_HEAD_SHA" ]; then
+              echo "::error::PR $PR does not belong to the trigger run ($RUN_HEAD_SHA)"
+              exit 1
+            fi
+            if [ "$RUN_EVENT" = pull_request ] && [ "$repo" != "$RUN_HEAD_REPO" ]; then
+              echo "::error::PR $PR does not belong to the trigger run ($RUN_HEAD_REPO)"
+              exit 1
+            fi
+          fi
           echo "pr=$PR" >> "$GITHUB_OUTPUT"
 
   # One check per PR at a time, so that a slow run cannot post its result after

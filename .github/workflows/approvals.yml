@@ -7,24 +7,26 @@ name: Approvals Check
 #
 # workflow_run always executes the workflow file from the default branch, so a
 # PR cannot change the list or the check that judges it.
+#
+# It can also be started by hand for one PR, for example for a PR whose merge
+# ref predates this workflow and so never ran the trigger:
+#   gh workflow run "Approvals Check" -f pr_number=<N>
 
 on:
   workflow_run:
     workflows: ["Approvals Trigger"]
     types: [completed]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Pull request number to check
+        required: true
+        type: string
 
 permissions:
   actions: read
   pull-requests: read
   statuses: write
-
-# Serialize the checks of one PR head, so that a slow run cannot post its
-# result after a newer review event (for example a dismissed approval) has
-# posted its own. Every run recomputes from the live reviews, so a queued run
-# replacing an older queued run loses nothing.
-concurrency:
-  group: approvals-${{ github.event.workflow_run.head_sha }}
-  cancel-in-progress: false
 
 env:
   MIN_APPROVALS: 2
@@ -55,25 +57,62 @@ env:
     RoniTI-develop
 
 jobs:
-  check:
+  # Find the PR first: the concurrency group of "check" is keyed on it, and the
+  # number is only known after reading the artifact of the trigger run.
+  resolve:
     runs-on: ubuntu-latest
-    if: github.event.workflow_run.conclusion == 'success'
+    outputs:
+      pr: ${{ steps.pr.outputs.pr }}
     steps:
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+      - name: Download PR number
+        if: github.event_name == 'workflow_run'
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: pr_number
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ github.token }}
 
-      - name: Count approvals from the list
+      - name: Read PR number
+        id: pr
         env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
+          PR_INPUT: ${{ inputs.pr_number }}
         run: |
           set -euo pipefail
-          PR=$(tr -dc '0-9' < pr_number)
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            PR=$PR_INPUT
+          else
+            PR=$(tr -dc '0-9' < pr_number)
+          fi
+          case "$PR" in
+            ''|*[!0-9]*) echo "::error::Invalid PR number"; exit 1;;
+          esac
+          echo "pr=$PR" >> "$GITHUB_OUTPUT"
+
+  # One check per PR at a time, so that a slow run cannot post its result after
+  # a newer review event (for example a dismissed approval) has posted its own.
+  # Every run recomputes from the live reviews, so a queued run replacing an
+  # older queued run loses nothing.
+  check:
+    needs: resolve
+    runs-on: ubuntu-latest
+    concurrency:
+      group: approvals-pr-${{ needs.resolve.outputs.pr }}
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PR: ${{ needs.resolve.outputs.pr }}
+    steps:
+      - name: Count approvals from the list
+        run: |
+          set -euo pipefail
           read -r HEAD AUTHOR < <(gh api "repos/$REPO/pulls/$PR" \
             --jq '[.head.sha, .user.login] | @tsv')
+          echo "HEAD=$HEAD" >> "$GITHUB_ENV"
+          # Replace any earlier result on this commit before the lookups that
+          # can fail, so that a stale success cannot outlive a dismissal.
+          gh api "repos/$REPO/statuses/$HEAD" -f state=pending -f context=Approvals \
+            -f description="Checking approvals"
           printf '%s\n' "$APPROVERS" | sed '/^$/d' > list.txt
           # Fetch first, so that a failed request fails the job instead of
           # looking like zero approvals.
@@ -91,3 +130,10 @@ jobs:
           if [ "$n" -ge "$MIN_APPROVALS" ]; then state=success; else state=pending; fi
           gh api "repos/$REPO/statuses/$HEAD" -f state="$state" -f context=Approvals \
             -f description="$n of $MIN_APPROVALS approvals from the approver list"
+
+      # A failed lookup must block the merge, not leave an older success.
+      - name: Block the PR if the check failed
+        if: failure() && env.HEAD != ''
+        run: |
+          gh api "repos/$REPO/statuses/$HEAD" -f state=failure -f context=Approvals \
+            -f description="The approvals check failed, see the workflow run"

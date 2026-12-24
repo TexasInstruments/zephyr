@@ -353,11 +353,15 @@ jobs:
     needs: wait-for-checks
     if: needs.wait-for-checks.outputs.go == 'true'
     runs-on: [self-hosted, Linux, X64]          # the self-hosted runner that can reach Jenkins
-    timeout-minutes: 400
+    timeout-minutes: 1380                       # 23 h: JENKINS_WAIT_MINUTES + 60, and under 24 h (GITHUB_TOKEN lifetime)
     permissions:
       contents: read
       pull-requests: write
     env:
+      # How long a pull request waits for its Jenkins build to finish, counted
+      # from the build request, so it includes time queued behind other builds
+      # (Jenkins runs one build at a time; a nightly can take several hours).
+      JENKINS_WAIT_MINUTES: '1320'                # 22 hours (the most that still leaves time to comment)
       SECRET_URL: ${{ secrets.JENKINS_URL }}
       JENKINS_USER: ${{ secrets.JENKINS_USER }}
       JENKINS_TOKEN: ${{ secrets.JENKINS_TOKEN }}
@@ -482,7 +486,9 @@ jobs:
           sleep 20
 
           api="${URL}/${JOB_PATH}/api/json?tree=builds%5Bnumber,result,building,url,description,displayName%5D%7B0,60%7D"
-          for _ in $(seq 1 660); do
+          [[ "$JENKINS_WAIT_MINUTES" =~ ^[0-9]+$ ]] || { echo "ERROR: JENKINS_WAIT_MINUTES is not a number"; exit 1; }
+          DEADLINE=$(( $(date +%s) + JENKINS_WAIT_MINUTES * 60 ))
+          while (( $(date +%s) < DEADLINE )); do
             build=$(curl -sf $JOPTS "$api" | jq -c --arg k "$KEY" --argjson n "${FROM:-0}" \
               '[.builds[] | select(.number >= $n and ((.description // "") | startswith($k)))] | first // empty') || build=""
             if [[ -n "$build" ]]; then
@@ -576,7 +582,7 @@ jobs:
             sleep 30
           done
           RESULT="TIMEOUT"
-          DETAIL="No finished Jenkins build for \`$KEY\` within 330 minutes."
+          DETAIL="No finished Jenkins build for \`$KEY\` within ${JENKINS_WAIT_MINUTES} minutes (Jenkins was busy with other builds). Re-run the failed jobs to try again."
           echo "ERROR: $DETAIL"
           exit 1
 

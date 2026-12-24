@@ -1,0 +1,115 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 Texas Instruments Incorporated
+# SPDX-License-Identifier: Apache-2.0
+
+name: Weekly promotion
+
+# Monday 06:00 IST, or Run workflow: promote zephyr and ti-zephyr together to
+# the newest nightly that passed on every board, tag both, and then publish
+# the CI/CD snapshot of that tag.
+
+on:
+  schedule:
+    - cron: '30 0 * * 1'        # 00:30 UTC Monday = 06:00 IST Monday
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: weekly-promotion
+  cancel-in-progress: false
+
+env:
+  # 'false': the run only reports what it would push.
+  PROMOTION_ENABLED: 'true'
+  # 'false': no snapshot after a promotion.
+  SNAPSHOT_ENABLED: 'true'
+
+  JENKINS_JOB: 'ZEPHYR_DOCKER/Zephyr_Board_CI'
+  SNAPSHOT_JOB: 'ZEPHYR_DOCKER/Zephyr_CICD_Snapshot'
+  SNAPSHOT_WAIT_MINUTES: '240'
+  MAX_AGE_DAYS: '14'
+
+  # Repository variables override these values without a change here.
+  NEXT_BRANCH: ${{ vars.PROMOTION_ZEPHYR_NEXT_BRANCH || 'v4.4.0-ti-next' }}
+  MAIN_BRANCH: ${{ vars.PROMOTION_ZEPHYR_MAIN_BRANCH || 'v4.4.0-ti' }}
+  TIZ_REPO: 'TexasInstruments/ti-zephyr'
+  TIZ_NEXT_BRANCH: ${{ vars.PROMOTION_TI_ZEPHYR_NEXT_BRANCH || 'next' }}
+  TIZ_MAIN_BRANCH: ${{ vars.PROMOTION_TI_ZEPHYR_MAIN_BRANCH || 'main' }}
+  PROMOTION_IGNORE_BOARDS: ${{ vars.PROMOTION_IGNORE_BOARDS }}
+
+jobs:
+  promotion:
+    name: Promote zephyr and ti-zephyr
+    runs-on: [self-hosted, Linux, X64]
+    timeout-minutes: 30
+    outputs:
+      snapshot: ${{ steps.promote.outputs.snapshot }}
+      tag: ${{ steps.promote.outputs.tag }}
+      run_tag: ${{ steps.promote.outputs.run_tag }}
+      run_type: ${{ steps.promote.outputs.run_type }}
+      nightly_build: ${{ steps.promote.outputs.nightly_build }}
+      ignored_boards: ${{ steps.promote.outputs.ignored_boards }}
+    env:
+      PROMO_APP_CLIENT_ID: ${{ secrets.PROMOTION_APP_CLIENT_ID }}
+    steps:
+      - name: Get a token from the promotion GitHub App
+        id: app
+        if: env.PROMO_APP_CLIENT_ID != ''
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        env:
+          NODE_USE_ENV_PROXY: '1'
+        with:
+          client-id: ${{ secrets.PROMOTION_APP_CLIENT_ID }}
+          private-key: ${{ secrets.PROMOTION_APP_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: |
+            zephyr
+            ti-zephyr
+          permission-contents: write
+          permission-workflows: write
+
+      - name: Checkout the promotion scripts
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: Promote
+        id: promote
+        shell: bash
+        env:
+          SECRET_URL: ${{ secrets.JENKINS_URL }}
+          JENKINS_USER: ${{ secrets.JENKINS_USER }}
+          JENKINS_TOKEN: ${{ secrets.JENKINS_TOKEN }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          PROMO_TOKEN: ${{ steps.app.outputs.token }}
+        run: bash .github/scripts/cd-promotion.sh
+
+  snapshot:
+    name: CI/CD snapshot
+    needs: promotion
+    if: needs.promotion.outputs.snapshot == 'true'
+    runs-on: [self-hosted, Linux, X64]
+    timeout-minutes: 270
+    steps:
+      - name: Checkout the promotion scripts
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: Build the installers and publish the snapshot (Jenkins)
+        shell: bash
+        env:
+          SECRET_URL: ${{ secrets.JENKINS_URL }}
+          JENKINS_USER: ${{ secrets.JENKINS_USER }}
+          JENKINS_TOKEN: ${{ secrets.JENKINS_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          P_TAG: ${{ needs.promotion.outputs.tag }}
+          P_RUN_TAG: ${{ needs.promotion.outputs.run_tag }}
+          P_RUN_TYPE: ${{ needs.promotion.outputs.run_type }}
+          P_BUILD: ${{ needs.promotion.outputs.nightly_build }}
+          P_IGNORED: ${{ needs.promotion.outputs.ignored_boards }}
+        run: bash .github/scripts/cd-snapshot.sh

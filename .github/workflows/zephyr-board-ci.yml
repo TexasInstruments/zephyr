@@ -2,8 +2,6 @@ name: Zephyr board CI
 
 # A pull request  -> Jenkins runs the Robot system tests on the boards, and the
 #                    result comes back as a check and a comment on the PR.
-# Monday 06:00 IST -> fast-forward the stable branch to the newest commit that
-#                    passed on every required board, and tag it.
 # Every 30 minutes -> re-run the board tests of pull requests whose other
 #                    checks were approved after the approval wait ran out.
 
@@ -12,15 +10,7 @@ on:
     types: [opened, synchronize, reopened]
 
   schedule:
-    - cron: '30 0 * * 1'        # 00:30 UTC Monday = 06:00 IST Monday
     - cron: '13,43 * * * *'     # every 30 minutes: late-approval re-runs
-
-  workflow_dispatch:
-    inputs:
-      dry_run:
-        description: 'Promotion: report what would be pushed, push nothing'
-        type: boolean
-        default: true
 
 env:
   # The Jenkins pipeline job that drives the boards, as a path from the root.
@@ -29,14 +19,6 @@ env:
 
   # Label shown in the PR comment before the Jenkins build names.
   CI_NAME: 'Jenkins build'
-
-  # Weekly promotion. While 'false' the job still runs and reports what it
-  # would push, but pushes nothing. Turn on only once every board in
-  # REQUIRED_NIGHTLY_BOARDS reports a real pass rate and exits on it.
-  PROMOTION_ENABLED: 'false'
-
-  # Tag each successful promotion as <main branch>-<UTC date>.
-  TAG_PROMOTIONS: 'true'
 
   # Wait for this pull request's other checks before spending board time, and
   # skip the board tests if any of them failed, timed out or could not start.
@@ -54,9 +36,6 @@ env:
   # time). All runs in the repository share one hourly API limit, so many pull
   # requests waiting at once must not poll too often.
   POLL_SECONDS: '120'
-
-  NEXT_BRANCH: 'v4.4.0-ti-next'
-  MAIN_BRANCH: 'v4.4.0-ti'
 
 permissions:
   contents: read
@@ -1059,227 +1038,6 @@ jobs:
             fi
           else
             post_new
-          fi
-
-  promotion:
-    name: Weekly promotion to main
-    if: (github.event_name == 'schedule' && github.event.schedule == '30 0 * * 1') || github.event_name == 'workflow_dispatch'
-    runs-on: [self-hosted, Linux, X64]          # the self-hosted runner that can reach Jenkins
-    timeout-minutes: 30
-    permissions:
-      contents: write
-    env:
-      SECRET_URL: ${{ secrets.JENKINS_URL }}
-      JENKINS_USER: ${{ secrets.JENKINS_USER }}
-      JENKINS_TOKEN: ${{ secrets.JENKINS_TOKEN }}
-      REPO: ${{ github.repository }}
-      GH_TOKEN: ${{ github.token }}
-      DRY_RUN: ${{ inputs.dry_run }}
-      MAX_AGE_DAYS: '14'
-    steps:
-      - name: Find the newest all-green nightly and fast-forward main
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          if   [[ -n "${SECRET_URL:-}"  ]]; then URL="$SECRET_URL"
-          elif [[ -n "${JENKINS_URL:-}" ]]; then URL="$JENKINS_URL"
-          else echo "ERROR: no Jenkins address"; exit 1
-          fi
-          echo "::add-mask::$URL"
-          URL="${URL%/}"
-
-          H="${URL#*://}"; H="${H%%/*}"; H="${H%%:*}"
-          echo "::add-mask::$H"; echo "::add-mask::$URL"
-          JOPTS="--noproxy $H"
-          if [[ -n "${JENKINS_USER:-}" && -n "${JENKINS_TOKEN:-}" ]]; then
-            NETRC=$(mktemp); chmod 600 "$NETRC"
-            trap 'rm -f "$NETRC"' EXIT
-            printf 'machine %s login %s password %s\n' "$H" "$JENKINS_USER" "$JENKINS_TOKEN" > "$NETRC"
-            JOPTS="$JOPTS --netrc-file $NETRC"
-            echo "Calling Jenkins as $JENKINS_USER"
-          fi
-
-          API="https://api.github.com/repos/${REPO}"
-          gh_get() { curl -sf -H "Authorization: Bearer $GH_TOKEN" \
-                            -H "Accept: application/vnd.github+json" "$1"; }
-
-          # Where main is now. The walk backwards stops here.
-          MAIN_SHA=$(gh_get "${API}/git/ref/heads/${MAIN_BRANCH}" | jq -r '.object.sha')
-          [[ "$MAIN_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "ERROR: cannot read ${MAIN_BRANCH}"; exit 1; }
-          echo "${MAIN_BRANCH} is at ${MAIN_SHA:0:12}"
-          echo
-
-          JOB_PATH="job/${JENKINS_JOB//\//\/job\/}"
-          # Pull request builds use this same job, so a busy week can fill the
-          # recent history entirely with them. The window has to be wide enough
-          # that a nightly from MAX_AGE_DAYS ago is still inside it.
-          BUILDS=$(curl -sf $JOPTS "${URL}/${JOB_PATH}/api/json?tree=builds%5Bnumber,result,building,url,description,timestamp%5D%7B0,600%7D" \
-                   | jq -c '[.builds[]? | select(.building == false) | select((.description // "") | startswith("nightly "))]')
-          COUNT=$(echo "$BUILDS" | jq 'length')
-          echo "Jenkins has $COUNT finished nightly builds to look through"
-          if [[ "$COUNT" == "0" ]]; then
-            echo "No nightly builds at all. Is the nightly timer set on ${JENKINS_JOB}?"
-          fi
-          echo
-
-          NOW_MS=$(( $(date +%s) * 1000 ))
-          MAX_MS=$(( MAX_AGE_DAYS * 86400 * 1000 ))
-          PICK=""; PICK_BUILD=""; STOP=""
-
-          for i in $(seq 0 $((COUNT - 1))); do
-            B=$(echo "$BUILDS" | jq -c ".[$i]")
-            N=$(echo "$B" | jq -r '.number')
-            R=$(echo "$B" | jq -r '.result')
-            T=$(echo "$B" | jq -r '.timestamp')
-            C=$(echo "$B" | jq -r '.description' | awk '{print $NF}')
-            AGE=$(( (NOW_MS - T) / 86400000 ))
-
-            if [[ ! "$C" =~ ^[0-9a-f]{40}$ ]]; then
-              echo "  build #$N  - description has no commit, skipping"; continue
-            fi
-
-            # Reached what main already has: everything older is in main too.
-            if [[ "$C" == "$MAIN_SHA" ]]; then
-              STOP="main already has build #$N (${C:0:12}); nothing newer has passed on every board"
-              break
-            fi
-
-            if [[ "$R" != "SUCCESS" ]]; then
-              echo "  build #$N  ${C:0:12}  ${AGE}d ago  $R  - a board failed, walking back"
-              continue
-            fi
-
-            if (( (NOW_MS - T) > MAX_MS )); then
-              STOP="the newest all-green nightly is build #$N, ${AGE} days old (limit ${MAX_AGE_DAYS})"
-              break
-            fi
-
-            # A top-level SUCCESS is the pipeline's verdict, and the pipeline
-            # is configured separately in Jenkins. Confirm it here too, from
-            # the build's own console, so a pipeline change cannot quietly
-            # widen what the promotion accepts.
-            BURL=$(echo "$B" | jq -r '.url')
-            LINES=$(curl -sf $JOPTS "${BURL}consoleText" | grep -o 'BOARD_RESULT: .*' || true)
-            if [[ -z "$LINES" ]]; then
-              echo "  build #$N  ${C:0:12}  ${AGE}d ago  SUCCESS but reported no boards - skipping"
-              continue
-            fi
-            BAD=$(echo "$LINES" | awk '$3 != "SUCCESS" {print $2" ("$3")"}' | paste -sd', ' -)
-            if [[ -n "$BAD" ]]; then
-              echo "  build #$N  ${C:0:12}  ${AGE}d ago  SUCCESS but not every board passed: $BAD - skipping"
-              continue
-            fi
-            NBOARDS=$(echo "$LINES" | wc -l | tr -d ' ')
-            echo "  build #$N  ${C:0:12}  ${AGE}d ago  SUCCESS  - all $NBOARDS boards green"
-            PICK="$C"; PICK_BUILD="$N"
-            break
-          done
-
-          echo
-          if [[ -z "$PICK" ]]; then
-            MSG="${STOP:-no all-green nightly build was found}"
-            echo "NOT PROMOTING: $MSG"
-            { echo "### Weekly promotion: nothing promoted"; echo; echo "$MSG"; } >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-
-          # The commit must still be on next.
-          S=$(gh_get "${API}/compare/${PICK}...${NEXT_BRANCH}" | jq -r '.status')
-          if [[ "$S" != "ahead" && "$S" != "identical" ]]; then
-            echo "REFUSING: ${PICK:0:12} is no longer on ${NEXT_BRANCH} ('$S'); the branch was probably rebased."
-            { echo "### Weekly promotion refused"; echo
-              echo "Tested commit \`${PICK:0:12}\` is not on \`${NEXT_BRANCH}\` any more (\`$S\`)."; } >> "$GITHUB_STEP_SUMMARY"
-            exit 1
-          fi
-
-          # main must need it, and may only move forwards.
-          S=$(gh_get "${API}/compare/${MAIN_BRANCH}...${PICK}" | jq -r '.status')
-          case "$S" in
-            ahead) : ;;
-            identical|behind)
-              echo "main is already at or past ${PICK:0:12}; nothing to do"
-              { echo "### Weekly promotion: main already up to date"; } >> "$GITHUB_STEP_SUMMARY"
-              exit 0 ;;
-            *)
-              echo "REFUSING: ${MAIN_BRANCH} has diverged from ${PICK:0:12} ('$S')."
-              { echo "### Weekly promotion refused"; echo
-                echo "\`${MAIN_BRANCH}\` has diverged (\`$S\`); a fast-forward is not possible."; } >> "$GITHUB_STEP_SUMMARY"
-              exit 1 ;;
-          esac
-
-          AHEAD=$(gh_get "${API}/compare/${MAIN_BRANCH}...${PICK}" | jq -r '.ahead_by')
-          echo "Promoting build #${PICK_BUILD}: ${MAIN_BRANCH} -> ${PICK:0:12} (${AHEAD} commits)"
-
-          if [[ "${PROMOTION_ENABLED:-false}" != "true" || "${DRY_RUN:-false}" == "true" ]]; then
-            if [[ "${PROMOTION_ENABLED:-false}" != "true" ]]; then
-              echo "PROMOTION_ENABLED is not 'true': reporting only, nothing pushed."
-            else
-              echo "DRY RUN: nothing was pushed."
-            fi
-            { echo "### Weekly promotion (reporting only)"; echo
-              echo "Would fast-forward \`${MAIN_BRANCH}\` to \`${PICK:0:12}\`, ${AHEAD} commits, from Jenkins build #${PICK_BUILD}."
-              [[ "${TAG_PROMOTIONS:-true}" == "true" ]] && echo "Would tag it \`${MAIN_BRANCH}-$(date -u +%Y%m%d)\`."; } >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-
-          # force:false makes GitHub refuse anything that is not a
-          # fast-forward, so history can never be rewritten here.
-          CODE=$(curl -s -o /tmp/push.json -w '%{http_code}' -X PATCH \
-            -H "Authorization: Bearer $GH_TOKEN" \
-            -H "Accept: application/vnd.github+json" \
-            "${API}/git/refs/heads/${MAIN_BRANCH}" \
-            -d "{\"sha\":\"${PICK}\",\"force\":false}")
-
-          if [[ "$CODE" != "200" ]]; then
-            echo "PUSH REFUSED (HTTP $CODE):"; cat /tmp/push.json
-            { echo "### Weekly promotion failed"; echo
-              echo "GitHub refused the push (HTTP $CODE). A branch protection rule on \`${MAIN_BRANCH}\` usually causes this."; } >> "$GITHUB_STEP_SUMMARY"
-            exit 1
-          fi
-
-          echo "Promoted: ${MAIN_BRANCH} is now at ${PICK:0:12}"
-          { echo "### Weekly promotion done"; echo
-            echo "\`${MAIN_BRANCH}\` fast-forwarded to \`${PICK:0:12}\` (${AHEAD} commits)."
-            echo "Evidence: Jenkins nightly build #${PICK_BUILD}, every required board green."; } >> "$GITHUB_STEP_SUMMARY"
-
-          # An annotated tag, so the tag itself records which build vouched for
-          # the commit. Two calls: create the tag object, then the ref.
-          if [[ "${TAG_PROMOTIONS:-true}" == "true" ]]; then
-            TAG="${MAIN_BRANCH}-$(date -u +%Y%m%d)"
-            MSG=$(printf 'Weekly promotion %s\n\nPromoted %s -> %s, %s commits.\nEvery required board passed on this commit in Jenkins nightly build #%s.\nCommit: %s\n' \
-                    "$(date -u +%Y-%m-%d)" "$NEXT_BRANCH" "$MAIN_BRANCH" "$AHEAD" "$PICK_BUILD" "$PICK")
-
-            # Never move an existing tag: someone may already reference it.
-            BASE_TAG="$TAG"; N=1
-            while curl -sf -o /dev/null -H "Authorization: Bearer $GH_TOKEN" \
-                    "${API}/git/ref/tags/${TAG}"; do
-              N=$((N+1)); TAG="${BASE_TAG}-${N}"
-              [[ $N -gt 20 ]] && { echo "Too many tags for today; not tagging."; TAG=""; break; }
-            done
-
-            if [[ -n "$TAG" ]]; then
-              OBJ=$(curl -s -X POST -H "Authorization: Bearer $GH_TOKEN" \
-                      -H "Accept: application/vnd.github+json" "${API}/git/tags" \
-                      -d "$(jq -n --arg t "$TAG" --arg m "$MSG" --arg o "$PICK" \
-                            '{tag:$t, message:$m, object:$o, type:"commit"}')" \
-                    | jq -r '.sha // empty')
-              if [[ -n "$OBJ" ]]; then
-                TCODE=$(curl -s -o /tmp/tag.json -w '%{http_code}' -X POST \
-                  -H "Authorization: Bearer $GH_TOKEN" \
-                  -H "Accept: application/vnd.github+json" "${API}/git/refs" \
-                  -d "$(jq -n --arg r "refs/tags/$TAG" --arg s "$OBJ" '{ref:$r, sha:$s}')")
-                if [[ "$TCODE" == "201" ]]; then
-                  echo "Tagged ${TAG}"
-                  echo "Tagged as \`${TAG}\`." >> "$GITHUB_STEP_SUMMARY"
-                else
-                  echo "WARNING: could not create the tag ref (HTTP $TCODE):"; cat /tmp/tag.json
-                  echo "Promotion succeeded but tagging failed (HTTP $TCODE)." >> "$GITHUB_STEP_SUMMARY"
-                fi
-              else
-                echo "WARNING: could not create the tag object; the promotion stands."
-              fi
-            fi
           fi
 
   rerun-approved:

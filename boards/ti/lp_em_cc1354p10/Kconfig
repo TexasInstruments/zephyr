@@ -1,0 +1,22 @@
+# Copyright (c) 2026 Texas Instruments Incorporated
+#
+# SPDX-License-Identifier: Apache-2.0
+
+config BOARD_LP_EM_CC1354P10_SKY13317
+	bool "LP-EM-CC1354P10 antenna switch support"
+	default y if DT_HAS_SKYWORKS_SKY13317_ENABLED
+	select CC13X2_CC26X2_HAS_CUSTOM_RF_HWATTRS
+	help
+	  The LP-EM-CC1354P10 boards have a SKY13317 antenna switch that selects the RF path of the
+	  PHY in use. This builds the RF driver callback that controls it.
+
+if BOARD_LP_EM_CC1354P10_SKY13317
+
+config BOARD_ANTENNA_INIT_PRIO
+	int "Board antenna switch initialization priority"
+	default 70
+	help
+	  Set the priority for board init, must be greater than KERNEL_INIT_PRIORITY_DEVICE but
+	  smaller than the initialization priority of the IEEE 802.15.4 driver.
+
+endif # BOARD_LP_EM_CC1354P10_SKY13317

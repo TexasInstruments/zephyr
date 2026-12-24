@@ -28,4 +28,20 @@
 		bias-disable;
 		input-enable;
 	};
+
+	/* On-board antenna switch pins, driven as GPIO by board_antenna.c */
+	board_ant_24g_off: board_ant_24g_off {
+		pinmux = <34 IOC_PORT_GPIO>;
+		bias-disable;
+	};
+
+	board_ant_pa_off: board_ant_pa_off {
+		pinmux = <3 IOC_PORT_GPIO>;
+		bias-disable;
+	};
+
+	board_ant_subg_off: board_ant_subg_off {
+		pinmux = <35 IOC_PORT_GPIO>;
+		bias-disable;
+	};
 };

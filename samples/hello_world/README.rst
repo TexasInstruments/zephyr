@@ -21,7 +21,7 @@ This application can be built and executed on QEMU as follows:
    :goals: run
    :compact:
 
-To build for another board, change "qemu_x86" above to that board's name.
+To build for another board, replace "qemu_x86" above with that board's name.
 
 Sample Output
 =============

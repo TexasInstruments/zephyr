@@ -110,6 +110,13 @@
 	status = "okay";
 };
 
+&spi0 {
+	status = "disabled";
+	pinctrl-0 = <&spi0_sck_default &spi0_mosi_default &spi0_miso_default>;
+	pinctrl-names = "default";
+	cs-gpios = <&gpio0 9 GPIO_ACTIVE_LOW>;
+};
+
 &dma0 {
 	status = "okay";
 };

@@ -14,5 +14,6 @@ supported:
   - gpio
   - uart
   - dma
+  - counter
   - watchdog
 vendor: ti

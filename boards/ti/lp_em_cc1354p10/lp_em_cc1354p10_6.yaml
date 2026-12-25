@@ -15,4 +15,5 @@ supported:
   - uart
   - dma
   - watchdog
+  - counter
 vendor: ti

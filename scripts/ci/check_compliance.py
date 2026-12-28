@@ -1549,6 +1549,7 @@ flagged.
         "BOOT_WATCHDOG_FEED",  # Used in (sysbuild-based) test
         "BT_6LOWPAN",  # Defined in Linux, mentioned in docs
         "CDC_ACM_PORT_NAME_",
+        "CHANNEL_PAGE",  # TI Wi-SUN stack
         "CHRE",  # Optional module
         "CHRE_LOG_LEVEL_DBG",  # Optional module
         "CLOCK_STM32_SYSCLK_SRC_",
@@ -1559,11 +1560,14 @@ flagged.
         "DEEP_SLEEP",  # #defined by RV32M1 in ext/
         "DESCRIPTION",
         "DT_HAS_",  # example from doc/build/dts/dt-vs-kconfig.rst
+        "DWELL_TIME",  # TI Wi-SUN stack
         "ERR",
         "ESP_DIF_LIBRARY",  # Referenced in CMake comment
         "EXPERIMENTAL",
         "EXTRA_FIRMWARE_DIR",  # Linux, in boards/xtensa/intel_adsp_cavs25/doc
         "FFT",  # Used as an example in cmake/extensions.cmake
+        "FH_MAX_ASSOCIATION_ATTEMPTS",  # TI Wi-SUN stack
+        "FH_START_POLL_DATA_RAND_WINDOW",  # TI Wi-SUN stack
         "FLAG",  # Used as an example
         "FOO",
         "FOO_LOG_LEVEL",
@@ -1578,6 +1582,7 @@ flagged.
         "IAR_ZEPHYR_INIT",
         # Used in ICMsg tests for intercompatibility
         # with older versions of the ICMsg.
+        "INVALID_HWADDR",  # TI Wi-SUN stack
         "IPC_SERVICE_ICMSG_BOND_NOTIFY_REPEAT_TO_MS",
         "LIBGCC_RTLIB",
         "LLEXT_EXPORT_SYMBOL_GROUP_",  # Used in regexp by
@@ -1590,6 +1595,9 @@ flagged.
         "LOG_BACKEND_MOCK_OUTPUT_DEFAULT",  # Referenced in tests/subsys/logging/log_syst
         "LOG_BACKEND_MOCK_OUTPUT_SYST",  # Referenced in testcase.yaml of log_syst test
         "LSM6DSO_INT_PIN",
+        "MAC_MAX_CSMA_BACKOFFS",  # TI Wi-SUN stack
+        "MAX_DATA_FAILURES",  # TI Wi-SUN stack
+        "MAX_RETRIES",  # TI Wi-SUN stack
         "MCUBOOT_ACTION_HOOKS",  # Used in (sysbuild-based) test
         "MCUBOOT_CLEANUP_ARM_CORE",  # Used in (sysbuild-based) test
         "MCUBOOT_DOWNGRADE_PREVENTION",  # but symbols are defined in MCUboot itself.
@@ -1612,15 +1620,22 @@ flagged.
         "MODVERSIONS",  # Linux, in boards/xtensa/intel_adsp_cavs25/doc
         "MYFEATURE",
         "MY_DRIVER_0",
+        "NETWORK_SIZE_LARGE",  # TI Wi-SUN stack
+        "NETWORK_SIZE_MEDIUM",  # TI Wi-SUN stack
+        "NETWORK_SIZE_SMALL",  # TI Wi-SUN stack
         "NORMAL_SLEEP",  # #defined by RV32M1 in ext/
         "NRF_WIFI_FW_BIN",  # Directly passed from CMakeLists.txt
         "OPT",
         "OPT_0",
+        "PAN_ADVERT_SOLICIT_CLK_DURATION",  # TI Wi-SUN stack
+        "PAN_CONFIG_SOLICIT_CLK_DURATION",  # TI Wi-SUN stack
         "PEDO_THS_MIN",
+        "PHY_ID",  # TI Wi-SUN stack
         "PSA_H",  # This is used in config-psa.h as guard for the header file
         "REG1",
         "REG2",
         "RIMAGE_SIGNING_SCHEMA",  # Optional module
+        "ROUTE_COST",  # TI Wi-SUN stack
         "SECURITY_LOADPIN",  # Linux, in boards/xtensa/intel_adsp_cavs25/doc
         "SEL",
         "SHIFT",

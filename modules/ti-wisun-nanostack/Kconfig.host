@@ -1,0 +1,402 @@
+# Copyright (c) 2026 Texas Instruments Incorporated
+# SPDX-License-Identifier: Apache-2.0
+
+choice WISUN_RCP_HOST_ROLE
+	prompt "Wi-SUN device role"
+	default WISUN_RCP_HOST_ROLE_ROUTER
+
+config WISUN_RCP_HOST_ROLE_ROUTER
+	bool "Router node (FAN router, FFD)"
+	help
+	  Joins an existing Wi-SUN PAN through a border router (EAP-TLS, RPL)
+	  and routes for its children.
+
+endchoice
+
+menu "Network"
+
+config WISUN_NETWORK_NAME
+	string "Network name"
+	default "Wi-SUN Network"
+	help
+	  Name of the Wi-SUN network to join (at most 32 characters). It must
+	  be the border router's network name.
+
+config WISUN_MAC_ALLOW_LIST
+	string "EUI-64 allow list of radio neighbours"
+	default ""
+	help
+	  Comma-separated EUI-64 addresses, 16 hex digits each, for example
+	  "00124b001505cb4b,00124b00150645e6". When not empty the node drops
+	  every received frame whose source is not on the list, so it can
+	  join and route only through these neighbours. Use it to force a
+	  topology on the bench (leave the border router out to make the
+	  node join through a router). Empty: no filtering.
+
+config WISUN_MAC_DENY_LIST
+	string "EUI-64 deny list of radio neighbours"
+	default ""
+	help
+	  Comma-separated EUI-64 addresses, 16 hex digits each. The node
+	  drops every received frame whose source is on the list and accepts
+	  all others. Use it on the bench to keep the node from joining
+	  through the border router or chosen routers, so it joins further
+	  out. Do not set it together with WISUN_MAC_ALLOW_LIST. Empty: no
+	  filtering.
+
+config WISUN_PAN_ID
+	hex "PAN ID"
+	default 0xABCD
+	range 0x0000 0xFFFF
+	help
+	  PAN ID written to the RCP at start. A router node takes the PAN ID
+	  of the network it joins from the border router's advertisements.
+
+choice WISUN_NETWORK_SIZE
+	prompt "Network size profile"
+	default WISUN_NETWORK_SIZE_SMALL
+	help
+	  Selects the stack's timing profile (trickle timers, RPL, EAPOL
+	  retries). All nodes of a network should use the border router's
+	  profile.
+
+config WISUN_NETWORK_SIZE_SMALL
+	bool "Small (fewer than 100 nodes)"
+
+config WISUN_NETWORK_SIZE_MEDIUM
+	bool "Medium (100 to 800 nodes)"
+
+config WISUN_NETWORK_SIZE_LARGE
+	bool "Large (800 to 1500 nodes)"
+
+endchoice
+
+config WISUN_RAPID_JOIN
+	bool "Rapid join"
+	default y
+	help
+	  Shortens the discovery and authentication timers so that a node
+	  joins faster. Use the border router's setting.
+
+config WISUN_MPL_LOW_LATENCY
+	bool "Low latency multicast"
+	help
+	  Forwards multicast (MPL) packets with shorter trickle timers: lower
+	  latency for more multicast traffic. Use the border router's setting.
+
+config WISUN_FORCE_STAR_TOPOLOGY
+	bool "Force a star network topology"
+	help
+	  Every node connects to the border router directly; nodes do not
+	  route for each other. Use the border router's setting.
+
+config WISUN_DISCONNECT_DETECT_ROUTER_SEC
+	int "Router node disconnect detection time (s)"
+	default 7200
+	range 60 86400
+	help
+	  Time after which a router node that hears nothing from its network
+	  declares itself disconnected and starts to join again.
+
+config WISUN_DISCONNECT_DETECT_BR_SEC
+	int "Border router disconnect detection time (s)"
+	default 1800
+	range 60 86400
+	help
+	  Time after which the border router treats a silent node as gone.
+	  Carried in the stack configuration; a router node does not use it.
+
+endmenu # Network
+
+menu "Security"
+
+choice WISUN_SECURITY
+	prompt "Security level"
+	default WISUN_SECURITY_KEY_EXCHANGE
+	help
+	  Must be the border router's security level: a node with another
+	  level does not join.
+
+config WISUN_SECURITY_KEY_EXCHANGE
+	bool "Wi-SUN key exchange (EAP-TLS with certificates)"
+	help
+	  Wi-SUN FAN security: the node authenticates with its certificate
+	  and receives the network keys from the border router.
+
+config WISUN_SECURITY_PRESHARED_KEY
+	bool "Pre-shared network keys"
+	help
+	  No authentication: frames are secured with the four pre-shared
+	  network keys below, which every node and the border router hold.
+	  Not Wi-SUN FAN compliant. Not tested on the bench yet.
+
+config WISUN_SECURITY_NONE
+	bool "Disabled (no MAC security)"
+	help
+	  No authentication and no frame security, for bring-up only. Not
+	  Wi-SUN FAN compliant. Not tested on the bench yet.
+
+endchoice
+
+config WISUN_SECURITY_EUI_JOIN
+	bool "Controlled device joining based on EUI"
+	depends on WISUN_SECURITY_PRESHARED_KEY
+	help
+	  The border router admits only the devices whose EUI-64 is on its
+	  list; frames are secured with the pre-shared network keys. The
+	  border router needs the same setting.
+
+if WISUN_SECURITY_PRESHARED_KEY
+
+config WISUN_PRESHARED_KEY_1
+	string "Pre-shared network key 1"
+	default "BB0608572CE14D7BA2D155499CC8519B"
+	help
+	  32 hexadecimal digits (16 bytes). The defaults are the public TI
+	  example keys: replace them.
+
+config WISUN_PRESHARED_KEY_2
+	string "Pre-shared network key 2"
+	default "1849835A01684FC8ACA583F37040F74C"
+
+config WISUN_PRESHARED_KEY_3
+	string "Pre-shared network key 3"
+	default "59EA58A4B8834938ADCB6BE388C26263"
+
+config WISUN_PRESHARED_KEY_4
+	string "Pre-shared network key 4"
+	default "E426B491BC054AF39B59F053EC128E5F"
+
+endif # WISUN_SECURITY_PRESHARED_KEY
+
+endmenu # Security
+
+menu "Regulatory transmit limits"
+
+config WISUN_DUTY_CYCLE_LIMIT
+	bool "Limit the transmit duty cycle"
+	help
+	  The RCP stops transmitting when its transmit time in an hour
+	  reaches the threshold below (for example for the EU bands). The
+	  host only sends the setting; the RCP enforces it. Not tested on the
+	  bench yet.
+
+config WISUN_DUTY_CYCLE_PERCENT
+	int "Duty cycle threshold (percent)"
+	depends on WISUN_DUTY_CYCLE_LIMIT
+	default 10
+	range 1 100
+
+config WISUN_CUSTOM_MIN_TX_OFF
+	bool "Custom minimum TX off-time"
+	help
+	  Overrides the RCP's minimum pause between two transmissions. The
+	  host only sends the setting; the RCP enforces it. Not tested on the
+	  bench yet.
+
+config WISUN_MIN_TX_OFF_MS
+	int "Minimum TX off-time (ms)"
+	depends on WISUN_CUSTOM_MIN_TX_OFF
+	default 100
+	range 0 10000
+	help
+	  The TI SDK uses 100 ms for the EU region and 2 ms for Japan.
+
+endmenu # Regulatory transmit limits
+
+menu "PHY and channel plan"
+
+rsource "Kconfig.phy"
+
+config WISUN_TX_POWER_DBM
+	int "Transmit power (dBm)"
+	default 0
+	range -128 127
+
+config WISUN_CCA_THRESHOLD_DBM
+	int "CCA threshold (dBm)"
+	default -83
+	range -128 127
+
+choice WISUN_CHANNEL_FUNCTION
+	prompt "Channel function"
+	default WISUN_CHANNEL_FUNCTION_DH1CF
+
+config WISUN_CHANNEL_FUNCTION_DH1CF
+	bool "Frequency hopping (DH1CF)"
+
+config WISUN_CHANNEL_FUNCTION_FIXED
+	bool "Fixed channel"
+
+endchoice
+
+config WISUN_FIXED_CHANNEL
+	int "Fixed channel number"
+	default 0
+	range 0 135
+	depends on WISUN_CHANNEL_FUNCTION_FIXED
+
+config WISUN_UNICAST_DWELL_MS
+	int "Unicast dwell interval (ms)"
+	default 255
+	range 15 255
+
+config WISUN_BROADCAST_DWELL_MS
+	int "Broadcast dwell interval (ms)"
+	default 255
+	range 5 255
+
+config WISUN_BROADCAST_INTERVAL_MS
+	int "Broadcast interval (ms)"
+	default 1020
+	help
+	  Must be larger than the broadcast dwell interval.
+
+endmenu # PHY and channel plan
+
+menu "Device credentials (EAP-TLS)"
+
+config WISUN_ROOT_CERTIFICATE_FILE
+	string "Root CA certificate (PEM file)"
+	help
+	  Trust anchor the border router's certificate is verified against.
+	  A relative path is taken from the application source directory.
+	  There is no default: every product supplies its own credentials.
+
+config WISUN_OWN_CERTIFICATE_FILE
+	string "Device certificate (PEM file)"
+	help
+	  Certificate this node presents to the border router. A relative
+	  path is taken from the application source directory.
+
+config WISUN_OWN_KEY_FILE
+	string "Device private key (PEM file)"
+	help
+	  EC private key of the device certificate. A relative path is taken
+	  from the application source directory. The key is linked into the
+	  image as plain data.
+
+endmenu # Device credentials
+
+config WISUN_RCP_HOST_ENTROPY_DRBG
+	bool "Serve the stack's entropy from a DRBG seeded once from the entropy device"
+	help
+	  The stack takes 128 bytes from the entropy device for every TLS
+	  session (each EAP-TLS authentication). Some entropy drivers cannot
+	  give that: they collect a fixed amount at boot and have nothing
+	  more afterwards.
+
+	  With this option one CTR_DRBG (AES-256, the stack's own mbed TLS)
+	  is seeded with 48 bytes from the entropy device at the first
+	  request and serves every later one. It is not reseeded.
+
+	  Leave it off when the entropy device is a TRNG that can be read at
+	  any time.
+
+config WISUN_RCP_HOST_HEAP_SIZE
+	int "Nanostack heap size (bytes)"
+	default 52000 if WISUN_RCP_HOST_HEAP_IN_SRAM1
+	default 32768
+	help
+	  Static heap used by nsdynmemLIB for every Nanostack allocation
+	  (buffers, neighbor tables, EAP-TLS / mbedtls contexts). The TI
+	  embedded router image uses 52000 bytes.
+
+config WISUN_RCP_HOST_HEAP_IN_SRAM1
+	bool "Place the Nanostack heap in a second RAM bank (SRAM1)"
+	select CODE_DATA_RELOCATION
+	help
+	  Relocates the .bss of mesh_system.c (the static Nanostack heap) to the
+	  linker region "SRAM1". The board overlay must turn the second RAM
+	  bank into a "zephyr,memory-region" named SRAM1 (see the router_node
+	  sample for LP-MSPM0G3519, whose sram1 bank is 64 KB at 0x20210000).
+
+config WISUN_RCP_HOST_HEAP_STATS
+	bool "Nanostack heap statistics"
+	help
+	  Keeps the nsdynmemLIB counters (bytes in use, high-water mark,
+	  allocation failures) and prints them in wisun_router_log_stats().
+	  Use it to size WISUN_RCP_HOST_HEAP_SIZE from measured usage.
+
+config WISUN_RCP_HOST_IP6_SEND_WAIT_MS
+	int "Longest wait for heap room before a host datagram is refused (ms)"
+	default 0
+	range 0 10000
+	depends on WISUN_RCP_HOST_HEAP_STATS
+	help
+	  The stack queues host datagrams on its heap and sends one MAC frame
+	  at a time. A sender faster than the radio link fills the heap; the
+	  stack then drops datagrams on a failed allocation and the sender is
+	  told nothing. With a value above 0 wisun_router_ip6_send() takes a
+	  datagram only while the heap has room for it and
+	  WISUN_RCP_HOST_IP6_SEND_HEAP_RESERVE bytes more. It waits up to this
+	  time in the caller's thread for room and then returns -ENOMEM.
+	  0: hand every datagram to the stack at once.
+
+config WISUN_RCP_HOST_IP6_SEND_HEAP_RESERVE
+	int "Heap kept free of queued host datagrams (bytes)"
+	default 6144
+	range 1024 65535
+	depends on WISUN_RCP_HOST_IP6_SEND_WAIT_MS > 0
+	help
+	  Heap that queued host datagrams leave for the stack itself (received
+	  frames, routing, security), below the limit at which the stack
+	  refuses temporary allocations (95 % of the heap).
+
+config WISUN_RCP_HOST_PHY_MTU
+	int "PHY MTU announced to Nanostack (bytes)"
+	default 2047
+	range 127 2047
+	help
+	  Largest MAC frame (PSDU) the host builds. It must not be larger
+	  than the largest PSDU of the RCP image: 2047 bytes for the layered
+	  image rcp_trx.out, 704 bytes for the older FSK-only image
+	  1407_rcp.out (RCP_RX_SLOT_BYTES less its 9 bytes of PHY header and
+	  metadata). Set 704 when the RCP runs 1407_rcp.out. With 2047 a
+	  1200 byte datagram goes out as one frame instead of two fragments.
+
+	  It cannot be smaller than about 680: the stack sends its EAP-TLS
+	  certificate message as one 598 byte EAP fragment, which is a frame
+	  of about 666 bytes with the EAPOL, MPX and MAC headers. With a
+	  smaller MTU the MAC refuses that frame (MLME_FRAME_TOO_LONG,
+	  "EAPOL TX err" in the log) and the node never authenticates.
+
+config WISUN_RCP_HOST_EVENT_LOOP_STACK_SIZE
+	int "Nanostack event loop thread stack size"
+	default 4096
+
+config WISUN_RCP_HOST_EVENT_LOOP_PRIO
+	int "Nanostack event loop thread priority"
+	default 5
+
+config WISUN_RCP_HOST_TIMER_PRIO
+	int "Nanostack high-resolution timer thread priority"
+	default 3
+	help
+	  ns_timer callbacks run in this thread (the Linux port also runs them
+	  from a dedicated timer thread, under platform_enter_critical()).
+
+config WISUN_RCP_HOST_TIMER_STACK_SIZE
+	int "Nanostack high-resolution timer thread stack size"
+	default 1536
+
+config WISUN_RCP_HOST_RCP_INIT_RETRY_MS
+	int "Interval between RCP_INIT requests while waiting for the RCP (ms)"
+	default 500
+
+config WISUN_RCP_HOST_TRACE
+	bool "Nanostack trace (tr_info / tr_debug ...) to the Zephyr log"
+	default y
+
+config WISUN_RCP_HOST_TRACE_LINE_LEN
+	int "Nanostack trace line buffer (bytes)"
+	default 256
+	depends on WISUN_RCP_HOST_TRACE
+
+module = WISUN_RCP_HOST
+module-str = wisun_rcp_host
+source "subsys/logging/Kconfig.template.log_config"
+
+module = WISUN_RCP_HOST_NS
+module-str = wisun_nanostack
+source "subsys/logging/Kconfig.template.log_config"

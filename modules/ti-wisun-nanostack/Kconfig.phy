@@ -1,0 +1,498 @@
+# Copyright (c) 2026 Texas Instruments Incorporated
+# SPDX-License-Identifier: Apache-2.0
+#
+# Wi-SUN PHY and channel plan of the host, as TI SysConfig offers them for
+# the TI Wi-SUN FAN stack: a region, a PHY mode
+# (FAN 1.1 PhyModeId, FSK operating modes 1a..5) and a channel plan of that
+# region. One choice sets the regulatory domain, operating class, operating
+# mode, PhyModeId and channel plan together, so they cannot disagree.
+#
+# The stack takes the channel plan from regulatory domain + operating class
+# (FAN 1.0 coding, as the TI applications pass it); the RCP gets channel 0,
+# spacing, channel count, symbol rate and modulation index in PHY_INIT and
+# the PhyModeId as RCP_CONFIG_PHY_DESCRIPTOR_ID.
+
+choice WISUN_PHY
+	prompt "Region, PHY mode and channel plan"
+	default WISUN_PHY_NA_1B_PLAN1
+	help
+	  The border router must use the same region, PHY mode and channel
+	  plan. FAN 1.1 channel plan IDs in brackets.
+
+# ---- North America, regulatory domain 0x01 --------------------------------
+
+config WISUN_PHY_NA_1B_PLAN1
+	bool "NA: mode 1b, 50 kbps h=1.0, 902.2 MHz / 200 kHz / 129 ch [plan 1]"
+	select WISUN_REGION_NA
+	select WISUN_MODE_1B
+	select WISUN_PLAN_902_200
+
+config WISUN_PHY_NA_2A_PLAN1
+	bool "NA: mode 2a, 100 kbps h=0.5, 902.2 MHz / 200 kHz / 129 ch [plan 1]"
+	select WISUN_REGION_NA
+	select WISUN_MODE_2A
+	select WISUN_PLAN_902_200
+
+config WISUN_PHY_NA_3_PLAN2
+	bool "NA: mode 3, 150 kbps h=0.5, 902.4 MHz / 400 kHz / 64 ch [plan 2]"
+	select WISUN_REGION_NA
+	select WISUN_MODE_3
+	select WISUN_PLAN_902_400
+
+config WISUN_PHY_NA_4A_PLAN2
+	bool "NA: mode 4a, 200 kbps h=0.5, 902.4 MHz / 400 kHz / 64 ch [plan 2]"
+	select WISUN_REGION_NA
+	select WISUN_MODE_4A
+	select WISUN_PLAN_902_400
+
+config WISUN_PHY_NA_5_PLAN3
+	bool "NA: mode 5, 300 kbps h=0.5, 902.6 MHz / 600 kHz / 42 ch [plan 3]"
+	select WISUN_REGION_NA
+	select WISUN_MODE_5
+	select WISUN_PLAN_902_600
+
+config WISUN_PHY_NA_OFDM_O1_MCS3_PLAN5
+	bool "NA: OFDM option 1 MCS3, 800 kbps, 903.2 MHz / 1200 kHz / 21 ch [plan 5]"
+	select WISUN_REGION_NA
+	select WISUN_MODE_OFDM_O1_MCS3
+	select WISUN_PLAN_902_1200
+	help
+	  SUN OFDM option 1, MCS3: Wi-SUN PhyModeId 0x23 (35).
+	  Needs the layered RCP image (rcp_trx.out); 1407_rcp.out is FSK
+	  only. The channel plan is advertised as regulatory domain + channel
+	  plan ID (FAN 1.1), as it has no FAN 1.0 operating class.
+
+config WISUN_PHY_NA_OFDM_O1_MCS4_PLAN5
+	bool "NA: OFDM option 1 MCS4, 1200 kbps, 903.2 MHz / 1200 kHz / 21 ch [plan 5]"
+	select WISUN_REGION_NA
+	select WISUN_MODE_OFDM_O1_MCS4
+	select WISUN_PLAN_902_1200
+	help
+	  SUN OFDM option 1, MCS4: Wi-SUN PhyModeId 0x24 (36).
+	  Needs the layered RCP image (rcp_trx.out); 1407_rcp.out is FSK
+	  only. The channel plan is advertised as regulatory domain + channel
+	  plan ID (FAN 1.1), as it has no FAN 1.0 operating class.
+
+config WISUN_PHY_NA_OFDM_O1_MCS5_PLAN5
+	bool "NA: OFDM option 1 MCS5, 1600 kbps, 903.2 MHz / 1200 kHz / 21 ch [plan 5]"
+	select WISUN_REGION_NA
+	select WISUN_MODE_OFDM_O1_MCS5
+	select WISUN_PLAN_902_1200
+	help
+	  SUN OFDM option 1, MCS5: Wi-SUN PhyModeId 0x25 (37).
+	  Needs the layered RCP image (rcp_trx.out); 1407_rcp.out is FSK
+	  only. The channel plan is advertised as regulatory domain + channel
+	  plan ID (FAN 1.1), as it has no FAN 1.0 operating class.
+
+config WISUN_PHY_NA_OFDM_O1_MCS6_PLAN5
+	bool "NA: OFDM option 1 MCS6, 2400 kbps, 903.2 MHz / 1200 kHz / 21 ch [plan 5]"
+	select WISUN_REGION_NA
+	select WISUN_MODE_OFDM_O1_MCS6
+	select WISUN_PLAN_902_1200
+	help
+	  SUN OFDM option 1, MCS6: Wi-SUN PhyModeId 0x26 (38).
+	  Needs the layered RCP image (rcp_trx.out); 1407_rcp.out is FSK
+	  only. The channel plan is advertised as regulatory domain + channel
+	  plan ID (FAN 1.1), as it has no FAN 1.0 operating class.
+
+config WISUN_PHY_NA_OFDM_O2_MCS5_PLAN4
+	bool "NA: OFDM option 2 MCS5, 800 kbps, 902.8 MHz / 800 kHz / 32 ch [plan 4]"
+	select WISUN_REGION_NA
+	select WISUN_MODE_OFDM_O2_MCS5
+	select WISUN_PLAN_902_800
+	help
+	  SUN OFDM option 2, MCS5: Wi-SUN PhyModeId 0x35 (53).
+	  Needs the layered RCP image (rcp_trx.out); 1407_rcp.out is FSK
+	  only. The channel plan is advertised as regulatory domain + channel
+	  plan ID (FAN 1.1), as it has no FAN 1.0 operating class.
+
+config WISUN_PHY_NA_OFDM_O2_MCS6_PLAN4
+	bool "NA: OFDM option 2 MCS6, 1200 kbps, 902.8 MHz / 800 kHz / 32 ch [plan 4]"
+	select WISUN_REGION_NA
+	select WISUN_MODE_OFDM_O2_MCS6
+	select WISUN_PLAN_902_800
+	help
+	  SUN OFDM option 2, MCS6: Wi-SUN PhyModeId 0x36 (54).
+	  Needs the layered RCP image (rcp_trx.out); 1407_rcp.out is FSK
+	  only. The channel plan is advertised as regulatory domain + channel
+	  plan ID (FAN 1.1), as it has no FAN 1.0 operating class.
+
+# ---- Brazil, regulatory domain 0x07 (NA plans with regulatory gaps) -------
+
+config WISUN_PHY_BZ_1B_PLAN1
+	bool "BZ: mode 1b, 50 kbps h=1.0, 902.2 MHz / 200 kHz / 129 ch [plan 1]"
+	select WISUN_REGION_BZ
+	select WISUN_MODE_1B
+	select WISUN_PLAN_902_200
+
+config WISUN_PHY_BZ_2A_PLAN1
+	bool "BZ: mode 2a, 100 kbps h=0.5, 902.2 MHz / 200 kHz / 129 ch [plan 1]"
+	select WISUN_REGION_BZ
+	select WISUN_MODE_2A
+	select WISUN_PLAN_902_200
+
+config WISUN_PHY_BZ_3_PLAN2
+	bool "BZ: mode 3, 150 kbps h=0.5, 902.4 MHz / 400 kHz / 64 ch [plan 2]"
+	select WISUN_REGION_BZ
+	select WISUN_MODE_3
+	select WISUN_PLAN_902_400
+
+config WISUN_PHY_BZ_4A_PLAN2
+	bool "BZ: mode 4a, 200 kbps h=0.5, 902.4 MHz / 400 kHz / 64 ch [plan 2]"
+	select WISUN_REGION_BZ
+	select WISUN_MODE_4A
+	select WISUN_PLAN_902_400
+
+config WISUN_PHY_BZ_5_PLAN3
+	bool "BZ: mode 5, 300 kbps h=0.5, 902.6 MHz / 600 kHz / 42 ch [plan 3]"
+	select WISUN_REGION_BZ
+	select WISUN_MODE_5
+	select WISUN_PLAN_902_600
+
+# ---- Japan, regulatory domain 0x02 ----------------------------------------
+
+config WISUN_PHY_JP_1B_PLAN21
+	bool "JP: mode 1b, 50 kbps h=1.0, 920.6 MHz / 200 kHz / 38 ch [plan 21]"
+	select WISUN_REGION_JP
+	select WISUN_MODE_1B
+	select WISUN_PLAN_920_200
+
+config WISUN_PHY_JP_2B_PLAN22
+	bool "JP: mode 2b, 100 kbps h=1.0, 920.9 MHz / 400 kHz / 18 ch [plan 22]"
+	select WISUN_REGION_JP
+	select WISUN_MODE_2B
+	select WISUN_PLAN_920_400
+
+config WISUN_PHY_JP_3_PLAN22
+	bool "JP: mode 3, 150 kbps h=0.5, 920.9 MHz / 400 kHz / 18 ch [plan 22]"
+	select WISUN_REGION_JP
+	select WISUN_MODE_3
+	select WISUN_PLAN_920_400
+
+config WISUN_PHY_JP_4B_PLAN23
+	bool "JP: mode 4b, 200 kbps h=1.0, 920.8 MHz / 600 kHz / 12 ch [plan 23]"
+	select WISUN_REGION_JP
+	select WISUN_MODE_4B
+	select WISUN_PLAN_920_600
+
+config WISUN_PHY_JP_5_PLAN23
+	bool "JP: mode 5, 300 kbps h=0.5, 920.8 MHz / 600 kHz / 12 ch [plan 23]"
+	select WISUN_REGION_JP
+	select WISUN_MODE_5
+	select WISUN_PLAN_920_600
+
+# ---- Europe, regulatory domain 0x03 ---------------------------------------
+
+config WISUN_PHY_EU_1A_PLAN32
+	bool "EU: mode 1a, 50 kbps h=0.5, 863.1 MHz / 100 kHz / 69 ch [plan 32]"
+	select WISUN_REGION_EU
+	select WISUN_MODE_1A
+	select WISUN_PLAN_863_100
+
+config WISUN_PHY_EU_1A_PLAN34
+	bool "EU: mode 1a, 50 kbps h=0.5, 870.1 MHz / 100 kHz / 55 ch [plan 34]"
+	select WISUN_REGION_EU
+	select WISUN_MODE_1A
+	select WISUN_PLAN_870_100
+
+config WISUN_PHY_EU_1A_PLAN36
+	bool "EU: mode 1a, 50 kbps h=0.5, 863.1 MHz / 100 kHz / 125 ch [plan 36]"
+	select WISUN_REGION_EU
+	select WISUN_MODE_1A
+	select WISUN_PLAN_863_876_100
+
+config WISUN_PHY_EU_2A_PLAN33
+	bool "EU: mode 2a, 100 kbps h=0.5, 863.1 MHz / 200 kHz / 35 ch [plan 33]"
+	select WISUN_REGION_EU
+	select WISUN_MODE_2A
+	select WISUN_PLAN_863_200
+
+config WISUN_PHY_EU_2A_PLAN35
+	bool "EU: mode 2a, 100 kbps h=0.5, 870.2 MHz / 200 kHz / 27 ch [plan 35]"
+	select WISUN_REGION_EU
+	select WISUN_MODE_2A
+	select WISUN_PLAN_870_200
+
+config WISUN_PHY_EU_2A_PLAN37
+	bool "EU: mode 2a, 100 kbps h=0.5, 863.1 MHz / 200 kHz / 62 ch [plan 37]"
+	select WISUN_REGION_EU
+	select WISUN_MODE_2A
+	select WISUN_PLAN_863_876_200
+
+config WISUN_PHY_EU_3_PLAN33
+	bool "EU: mode 3, 150 kbps h=0.5, 863.1 MHz / 200 kHz / 35 ch [plan 33]"
+	select WISUN_REGION_EU
+	select WISUN_MODE_3
+	select WISUN_PLAN_863_200
+
+config WISUN_PHY_EU_3_PLAN35
+	bool "EU: mode 3, 150 kbps h=0.5, 870.2 MHz / 200 kHz / 27 ch [plan 35]"
+	select WISUN_REGION_EU
+	select WISUN_MODE_3
+	select WISUN_PLAN_870_200
+
+config WISUN_PHY_EU_3_PLAN37
+	bool "EU: mode 3, 150 kbps h=0.5, 863.1 MHz / 200 kHz / 62 ch [plan 37]"
+	select WISUN_REGION_EU
+	select WISUN_MODE_3
+	select WISUN_PLAN_863_876_200
+
+# ---- Custom (SysConfig "Select a Custom Channel Plan") --------------------
+
+config WISUN_PHY_CUSTOM
+	bool "Custom: set domain, class, mode and channel plan by hand"
+	help
+	  All PHY and channel plan options below become editable. The node
+	  advertises an explicit channel plan (channel 0, spacing, channel
+	  count), like a SysConfig custom channel plan.
+
+endchoice
+
+# Hidden building blocks of the choice
+config WISUN_REGION_NA
+	bool
+config WISUN_REGION_BZ
+	bool
+config WISUN_REGION_JP
+	bool
+config WISUN_REGION_EU
+	bool
+
+config WISUN_MODE_1A
+	bool
+config WISUN_MODE_1B
+	bool
+config WISUN_MODE_2A
+	bool
+config WISUN_MODE_2B
+	bool
+config WISUN_MODE_3
+	bool
+config WISUN_MODE_4A
+	bool
+config WISUN_MODE_4B
+	bool
+config WISUN_MODE_5
+	bool
+config WISUN_MODE_OFDM_O1_MCS3
+	bool
+config WISUN_MODE_OFDM_O1_MCS4
+	bool
+config WISUN_MODE_OFDM_O1_MCS5
+	bool
+config WISUN_MODE_OFDM_O1_MCS6
+	bool
+config WISUN_MODE_OFDM_O2_MCS5
+	bool
+config WISUN_MODE_OFDM_O2_MCS6
+	bool
+# Any SUN OFDM mode of the choice above
+config WISUN_MODE_OFDM
+	def_bool WISUN_MODE_OFDM_O1_MCS3 || WISUN_MODE_OFDM_O1_MCS4 || WISUN_MODE_OFDM_O1_MCS5 || \
+		 WISUN_MODE_OFDM_O1_MCS6 || WISUN_MODE_OFDM_O2_MCS5 || WISUN_MODE_OFDM_O2_MCS6
+
+config WISUN_PLAN_902_200
+	bool
+config WISUN_PLAN_902_400
+	bool
+config WISUN_PLAN_902_600
+	bool
+config WISUN_PLAN_902_800
+	bool
+config WISUN_PLAN_902_1200
+	bool
+config WISUN_PLAN_920_200
+	bool
+config WISUN_PLAN_920_400
+	bool
+config WISUN_PLAN_920_600
+	bool
+config WISUN_PLAN_863_100
+	bool
+config WISUN_PLAN_863_200
+	bool
+config WISUN_PLAN_870_100
+	bool
+config WISUN_PLAN_870_200
+	bool
+config WISUN_PLAN_863_876_100
+	bool
+config WISUN_PLAN_863_876_200
+	bool
+
+# ---- Values derived from the choice (editable only with WISUN_PHY_CUSTOM) --
+
+config WISUN_REGULATORY_DOMAIN
+	int "Regulatory domain" if WISUN_PHY_CUSTOM
+	range 0 255
+	default 1 if WISUN_REGION_NA
+	default 7 if WISUN_REGION_BZ
+	default 2 if WISUN_REGION_JP
+	default 3 if WISUN_REGION_EU
+	default 1
+	help
+	  Wi-SUN regulatory domain: 1 NA, 2 JP, 3 EU, 7 BZ. With another
+	  domain the stack uses the channel plan below as given.
+
+config WISUN_OPERATING_CLASS
+	int "Operating class" if WISUN_PHY_CUSTOM
+	range 0 255
+	default 1 if WISUN_PLAN_902_200 || WISUN_PLAN_920_200 || WISUN_PLAN_863_100
+	default 2 if WISUN_PLAN_902_400 || WISUN_PLAN_920_400 || WISUN_PLAN_863_200
+	default 3 if WISUN_PLAN_902_600 || WISUN_PLAN_920_600 || WISUN_PLAN_870_100
+	default 4 if WISUN_PLAN_870_200
+	# OFDM plans 4 and 5 have no FAN 1.0 class: the stack works from the plan ID
+	default 0 if WISUN_PLAN_902_800 || WISUN_PLAN_902_1200
+	# 863-876 MHz plans have no FAN 1.0 class: explicit channel plan
+	default 1 if WISUN_PLAN_863_876_100
+	default 2 if WISUN_PLAN_863_876_200
+	default 1
+	help
+	  FAN 1.0 operating class of the regulatory domain (channel plan).
+
+config WISUN_OPERATING_MODE
+	hex "Operating mode" if WISUN_PHY_CUSTOM
+	range 0x00 0xFF
+	default 0x1a if WISUN_MODE_1A
+	default 0x1b if WISUN_MODE_1B
+	default 0x2a if WISUN_MODE_2A
+	default 0x2b if WISUN_MODE_2B
+	default 0x03 if WISUN_MODE_3
+	default 0x4a if WISUN_MODE_4A
+	default 0x4b if WISUN_MODE_4B
+	default 0x05 if WISUN_MODE_5
+	default 0x1b
+	help
+	  FSK operating mode as the stack codes it: 0x1a, 0x1b, 0x2a, 0x2b,
+	  0x03, 0x4a, 0x4b, 0x05. Must match WISUN_PHY_MODE_ID. Not used with
+	  OFDM: the stack then works from the PhyModeId.
+
+config WISUN_PHY_MODE_ID
+	int "PHY mode ID" if WISUN_PHY_CUSTOM
+	range 1 54
+	default 1 if WISUN_MODE_1A
+	default 2 if WISUN_MODE_1B
+	default 3 if WISUN_MODE_2A
+	default 4 if WISUN_MODE_2B
+	default 5 if WISUN_MODE_3
+	default 6 if WISUN_MODE_4A
+	default 7 if WISUN_MODE_4B
+	default 8 if WISUN_MODE_5
+	default 35 if WISUN_MODE_OFDM_O1_MCS3
+	default 36 if WISUN_MODE_OFDM_O1_MCS4
+	default 37 if WISUN_MODE_OFDM_O1_MCS5
+	default 38 if WISUN_MODE_OFDM_O1_MCS6
+	default 53 if WISUN_MODE_OFDM_O2_MCS5
+	default 54 if WISUN_MODE_OFDM_O2_MCS6
+	default 2
+	help
+	  FAN 1.1 PhyModeId of the operating mode: 1 = 1a, 2 = 1b, 3 = 2a,
+	  4 = 2b, 5 = 3, 6 = 4a, 7 = 4b, 8 = 5. The RCP is configured with
+	  this ID, and the host sends it the symbol rate and modulation index
+	  of the same mode (rcp_host_helpers.c).
+	  SUN OFDM: PhyModeId = 0x10 x (option + 1) + MCS. 35..38 (0x23..0x26)
+	  = option 1 MCS3..6, 53 and 54 (0x35, 0x36) = option 2 MCS5 and 6.
+	  The host sends the RCP PHY id 155 + its PHY table row (160 for
+	  option 1, 161 for option 2) with the option and the MCS. Other
+	  values above 8 do not build.
+
+config WISUN_CHANNEL_PLAN_ID
+	int
+	default 1 if WISUN_PLAN_902_200
+	default 2 if WISUN_PLAN_902_400
+	default 3 if WISUN_PLAN_902_600
+	default 4 if WISUN_PLAN_902_800
+	default 5 if WISUN_PLAN_902_1200
+	default 21 if WISUN_PLAN_920_200
+	default 22 if WISUN_PLAN_920_400
+	default 23 if WISUN_PLAN_920_600
+	default 32 if WISUN_PLAN_863_100
+	default 33 if WISUN_PLAN_863_200
+	default 34 if WISUN_PLAN_870_100
+	default 35 if WISUN_PLAN_870_200
+	default 36 if WISUN_PLAN_863_876_100
+	default 37 if WISUN_PLAN_863_876_200
+	default 255
+	help
+	  FAN 1.1 channel plan ID of the selection, for the log. The stack is
+	  configured with domain and class (FAN 1.0), as in the TI
+	  applications (config_chan_plan_id 255), except with
+	  WISUN_CHANNEL_PLAN_BY_ID.
+
+config WISUN_CHANNEL_PLAN_BY_ID
+	def_bool WISUN_PLAN_902_800 || WISUN_PLAN_902_1200
+	help
+	  Configure the stack with regulatory domain + channel plan ID
+	  (FAN 1.1, channel plan type 2) instead of domain + class: for plans
+	  that have no FAN 1.0 operating class (OFDM plans 4 and 5).
+
+config WISUN_EXPLICIT_CHANNEL_PLAN
+	def_bool WISUN_PHY_CUSTOM || WISUN_PLAN_863_876_100 || WISUN_PLAN_863_876_200
+	help
+	  Advertise channel 0, spacing and channel count (channel plan 1)
+	  instead of domain and class: for plans that have no FAN 1.0 class.
+
+config WISUN_CH0_CENTER_FREQ_KHZ
+	int "Channel 0 center frequency (kHz)" if WISUN_PHY_CUSTOM
+	default 902200 if WISUN_PLAN_902_200
+	default 902400 if WISUN_PLAN_902_400
+	default 902600 if WISUN_PLAN_902_600
+	default 902800 if WISUN_PLAN_902_800
+	default 903200 if WISUN_PLAN_902_1200
+	default 920600 if WISUN_PLAN_920_200
+	default 920900 if WISUN_PLAN_920_400
+	default 920800 if WISUN_PLAN_920_600
+	default 863100 if WISUN_PLAN_863_100 || WISUN_PLAN_863_200
+	default 863100 if WISUN_PLAN_863_876_100 || WISUN_PLAN_863_876_200
+	default 870100 if WISUN_PLAN_870_100
+	default 870200 if WISUN_PLAN_870_200
+	default 902200
+
+config WISUN_CHANNEL_SPACING_KHZ
+	int "Channel spacing (kHz)" if WISUN_PHY_CUSTOM
+	range 1 65535
+	default 100 if WISUN_PLAN_863_100 || WISUN_PLAN_870_100 || WISUN_PLAN_863_876_100
+	default 200 if WISUN_PLAN_902_200 || WISUN_PLAN_920_200
+	default 200 if WISUN_PLAN_863_200 || WISUN_PLAN_870_200 || WISUN_PLAN_863_876_200
+	default 400 if WISUN_PLAN_902_400 || WISUN_PLAN_920_400
+	default 600 if WISUN_PLAN_902_600 || WISUN_PLAN_920_600
+	default 800 if WISUN_PLAN_902_800
+	default 1200 if WISUN_PLAN_902_1200
+	default 200
+
+config WISUN_CHANNEL_COUNT
+	int "Number of channels" if WISUN_PHY_CUSTOM
+	range 1 136
+	default 129 if WISUN_PLAN_902_200
+	default 64 if WISUN_PLAN_902_400
+	default 42 if WISUN_PLAN_902_600
+	default 32 if WISUN_PLAN_902_800
+	default 21 if WISUN_PLAN_902_1200
+	default 38 if WISUN_PLAN_920_200
+	default 18 if WISUN_PLAN_920_400
+	default 12 if WISUN_PLAN_920_600
+	default 69 if WISUN_PLAN_863_100
+	default 35 if WISUN_PLAN_863_200
+	default 55 if WISUN_PLAN_870_100
+	default 27 if WISUN_PLAN_870_200
+	default 125 if WISUN_PLAN_863_876_100
+	default 62 if WISUN_PLAN_863_876_200
+	default 129
+	help
+	  Channels of the plan. The stack removes the channels the regulatory
+	  domain excludes (BZ, JP) itself.
+
+config WISUN_UNICAST_EXCLUDED_CHANNELS
+	string "Channels excluded from unicast hopping"
+	default ""
+	help
+	  Channels this node does not listen on, as a list of numbers and
+	  ranges, for example "0-3,64,100-102". Empty: all channels of the
+	  plan. SysConfig: unicastChannelMask.
+
+config WISUN_ASYNC_EXCLUDED_CHANNELS
+	string "Channels excluded from asynchronous frames"
+	default ""
+	help
+	  Channels not used for asynchronous frames (PAN advertisement and
+	  configuration solicits), same format. SysConfig: fhAsyncChannels.

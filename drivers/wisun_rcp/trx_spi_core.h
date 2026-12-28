@@ -4,8 +4,7 @@
  @brief Hardware independent TRX SPI master protocol core (framing, CRC,
 	transaction IDs, request/response handling).
 
- Wire format (matches loki-trx-rcp-wisun source/ti/trx/TRX.h and the tested
- loki-trx-host host_lite master):
+ Wire format (the same as in the RCP firmware):
 
    Host -> TRX : [byte0=0][len][tid_tx:4 | tid_ack:4 (low nibble = tid_tx)][0]
 		 [payload (len bytes, padded to a 4-byte multiple)][crc16 MSB first]

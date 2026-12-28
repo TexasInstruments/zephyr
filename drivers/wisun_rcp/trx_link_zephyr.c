@@ -31,11 +31,15 @@ LOG_MODULE_REGISTER(wisun_rcp_host_link, CONFIG_WISUN_RCP_HOST_LINK_LOG_LEVEL);
 #error "No ti,wisun-rcp node: see dts/bindings/misc/ti,wisun-rcp.yaml"
 #endif
 
+/* SPI_HOLD_ON_CS: CS stays asserted after a transfer until spi_release_dt(), which lets
+ * ops_read_block() read the header of a block and then the rest of it in one CS cycle.
+ * Only a GPIO chip select is sure to do that: without cs-gpios every read clocks a whole
+ * block in one transfer. */
+#define TRX_CS_HOLD DT_SPI_DEV_HAS_CS_GPIOS(TRX_NODE)
+
 static const struct spi_dt_spec trx_spi =
 	SPI_DT_SPEC_GET(TRX_NODE, SPI_OP_MODE_MASTER | SPI_TRANSFER_MSB | SPI_WORD_SET(8) |
-					  SPI_HOLD_ON_CS);
-/* SPI_HOLD_ON_CS: CS stays asserted after a transfer until spi_release_dt(), which lets
- * ops_read_block() read the header of a block and then the rest of it in one CS cycle. */
+					  (TRX_CS_HOLD ? SPI_HOLD_ON_CS : 0));
 static const struct gpio_dt_spec trx_int = GPIO_DT_SPEC_GET(TRX_NODE, int_gpios);
 static const struct gpio_dt_spec trx_reset = GPIO_DT_SPEC_GET(TRX_NODE, reset_gpios);
 
@@ -197,7 +201,7 @@ static const struct trx_spi_ops ops = {
 	.int_asserted = ops_int_asserted,
 	.wait_int = ops_wait_int,
 	.delay_us = ops_delay_us,
-	.read_block = ops_read_block,
+	.read_block = TRX_CS_HOLD ? ops_read_block : NULL,
 };
 
 static void bus_lock_fn(void *user)
@@ -264,6 +268,28 @@ static void link_thread_fn(void *a, void *b, void *c)
 	}
 }
 
+/* Pulses RESET and waits for the TRX firmware to boot. The link thread must not run. */
+static void reset_trx(void)
+{
+	/* reset-gpios is ACTIVE_HIGH in the board overlay: high = run, low = reset */
+	(void)gpio_pin_set_dt(&trx_reset, 0);
+	k_sleep(K_MSEC(10));
+	(void)gpio_pin_set_dt(&trx_reset, 1);
+	k_sleep(K_MSEC(CONFIG_WISUN_RCP_HOST_TRX_BOOT_MS));
+	trx_spi_core_reset_state(&link.core);
+}
+
+/* Undoes a start that failed, so that trx_link_zephyr_init() can be called again */
+static void link_stop(void)
+{
+	(void)gpio_pin_interrupt_configure_dt(&trx_int, GPIO_INT_DISABLE);
+	(void)gpio_remove_callback_dt(&trx_int, &int_cb);
+	/* With the bus locked the thread is not in a transfer and does not own the lock */
+	bus_lock_fn(NULL);
+	k_thread_abort(&link_thread);
+	bus_unlock_fn(NULL);
+}
+
 /* ------------------------------------------------------------- public API */
 
 int trx_link_zephyr_init(trx_link_zephyr_rx_fn sink)
@@ -293,13 +319,14 @@ int trx_link_zephyr_init(trx_link_zephyr_rx_fn sink)
 	}
 	ret = gpio_pin_interrupt_configure_dt(&trx_int, GPIO_INT_EDGE_TO_ACTIVE);
 	if (ret < 0) {
+		(void)gpio_remove_callback_dt(&trx_int, &int_cb);
 		return ret;
 	}
 
 	trx_spi_log_set(NULL, NULL, CONFIG_WISUN_RCP_HOST_LINK_TRACE_LEVEL);
 	trx_link_init(&link, &ops, NULL, link_sink, NULL, bus_lock_fn, bus_unlock_fn, NULL);
 
-	trx_link_zephyr_reset_trx();
+	reset_trx();
 
 	k_thread_create(&link_thread, link_stack, K_THREAD_STACK_SIZEOF(link_stack),
 			link_thread_fn, NULL, NULL, NULL,
@@ -316,17 +343,8 @@ int trx_link_zephyr_init(trx_link_zephyr_rx_fn sink)
 		k_sleep(K_MSEC(100));
 	}
 	LOG_ERR("RCP did not accept RESET (last status %d)", ret);
+	link_stop();
 	return -EIO;
-}
-
-void trx_link_zephyr_reset_trx(void)
-{
-	/* reset-gpios is ACTIVE_HIGH in the board overlay: high = run, low = reset */
-	(void)gpio_pin_set_dt(&trx_reset, 0);
-	k_sleep(K_MSEC(10));
-	(void)gpio_pin_set_dt(&trx_reset, 1);
-	k_sleep(K_MSEC(CONFIG_WISUN_RCP_HOST_TRX_BOOT_MS));
-	trx_spi_core_reset_state(&link.core);
 }
 
 int trx_link_zephyr_send(const uint8_t *data, size_t len)

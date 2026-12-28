@@ -142,12 +142,12 @@ jobs:
           # Fetch first, so that a failed request fails the job instead of
           # looking like zero approvals.
           gh api --paginate "repos/$REPO/pulls/$PR/reviews" > reviews.json
-          # Latest effective review per user, on the current head commit only,
-          # so a push after an approval resets the count. Comment-only reviews
-          # do not withdraw an approval; changes requested and dismissals do.
-          jq -r --arg head "$HEAD" '
-            .[] | select(.commit_id == $head)
-                | select(.state | IN("APPROVED", "CHANGES_REQUESTED", "DISMISSED"))
+          # Latest effective review per user, on any commit, as GitHub counts
+          # them in the PR: a push after an approval does not reset it.
+          # Comment-only reviews do not withdraw an approval; changes
+          # requested and dismissals do.
+          jq -r '
+            .[] | select(.state | IN("APPROVED", "CHANGES_REQUESTED", "DISMISSED"))
                 | [.user.login, .state] | @tsv' reviews.json \
             | awk '{s[$1]=$2} END{for(u in s) if(s[u]=="APPROVED") print u}' > approved.txt
           n=$(grep -ixFf list.txt approved.txt | grep -ixvF "$AUTHOR" | wc -l || true)

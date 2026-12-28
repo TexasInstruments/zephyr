@@ -1,0 +1,40 @@
+# Copyright (c) 2026 Texas Instruments Incorporated
+# SPDX-License-Identifier: Apache-2.0
+
+description: |
+  TI Wi-SUN radio co-processor (RCP) on a SPI bus.
+
+  Any host with a SPI controller and three GPIOs (chip select, interrupt,
+  reset) can use it. Example:
+
+    &spi1 {
+        cs-gpios = <&gpiob 6 GPIO_ACTIVE_LOW>;
+
+        wisun_rcp: wisun-rcp@0 {
+            compatible = "ti,wisun-rcp";
+            reg = <0>;
+            spi-max-frequency = <4000000>;
+            int-gpios = <&gpioa 27 GPIO_ACTIVE_LOW>;
+            reset-gpios = <&gpiob 4 GPIO_ACTIVE_HIGH>;
+        };
+    };
+
+compatible: "ti,wisun-rcp"
+
+include: spi-device.yaml
+
+properties:
+  int-gpios:
+    type: phandle-array
+    required: true
+    description: |
+      Interrupt line from the RCP. The RCP pulls it low when it has data for
+      the host, so the flag is normally GPIO_ACTIVE_LOW.
+
+  reset-gpios:
+    type: phandle-array
+    required: true
+    description: |
+      Reset line of the RCP. The host drives it to 1 to run the RCP and to 0
+      to hold it in reset. The RCP is in reset while the line is low, so the
+      flag is normally GPIO_ACTIVE_HIGH.

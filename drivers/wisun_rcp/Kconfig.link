@@ -1,0 +1,19 @@
+# Copyright (c) 2026 Texas Instruments Incorporated
+# SPDX-License-Identifier: Apache-2.0
+
+config WISUN_RCP_HOST_LINK_STACK_SIZE
+	int "TRX SPI link thread stack size"
+	default 1536
+
+config WISUN_RCP_HOST_LINK_THREAD_PRIO
+	int "TRX SPI link thread priority"
+	default 2
+
+config WISUN_RCP_HOST_TRX_BOOT_MS
+	int "Time to wait after releasing the TRX from reset (ms)"
+	default 200
+
+config WISUN_RCP_HOST_LINK_TRACE_LEVEL
+	int "TRX link core trace level (0 error .. 4 trace)"
+	default 1
+	range 0 4

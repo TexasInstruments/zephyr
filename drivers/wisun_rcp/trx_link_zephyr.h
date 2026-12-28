@@ -19,10 +19,10 @@ typedef void (*trx_link_zephyr_rx_fn)(const uint8_t *data, size_t len);
 /** Reset the TRX, start the link thread and handshake with the RCP firmware. */
 int trx_link_zephyr_init(trx_link_zephyr_rx_fn sink);
 
-/** Pulse RESET and wait for the TRX firmware to boot. */
-void trx_link_zephyr_reset_trx(void);
-
-/** Send MT bytes; blocks while the RCP NPI RX ring is full. Returns 0 or negative. */
+/**
+ * Send MT bytes; blocks while the RCP NPI RX ring is full. Returns 0 or negative.
+ * One call at a time, and not from the receive callback.
+ */
 int trx_link_zephyr_send(const uint8_t *data, size_t len);
 
 void trx_link_zephyr_log_stats(void);

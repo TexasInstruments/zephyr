@@ -380,7 +380,7 @@ struct mt_msg *MT_MSG_LIST_remove(struct mt_msg_interface *pMI, struct mt_msg_li
 /* Frame parser state (link thread only) */
 static enum { RX_SOF, RX_LEN0, RX_LEN1, RX_BODY } rx_state = RX_SOF;
 static uint16_t rx_len;
-static uint16_t rx_have;
+static uint32_t rx_have;
 static struct mt_msg *rx_msg;
 static bool rx_discard;
 
@@ -475,8 +475,8 @@ void MT_MSG_rx_bytes(const uint8_t *data, size_t len)
 			rx_state = RX_BODY;
 			break;
 		case RX_BODY: {
-			/* cmd0 + cmd1 + payload + fcs */
-			const uint16_t body = (uint16_t)(2U + rx_len + 1U);
+			/* cmd0 + cmd1 + payload + fcs: can be more than 16 bits hold */
+			const uint32_t body = 2U + (uint32_t)rx_len + 1U;
 
 			if (!rx_discard) {
 				rx_msg->iobuf[3 + rx_have] = b;

@@ -224,7 +224,7 @@ static void spi_mspm0_frame_tx(const struct device *dev, uint8_t dfs)
 	spi_context_update_tx(&data->spi_ctx, dfs, 1);
 }
 
-static void spi_mspm0_frame_rx(const struct device *dev, uint8_t dfs)
+static int spi_mspm0_frame_rx(const struct device *dev, uint8_t dfs)
 {
 	struct spi_mspm0_data *data = dev->data;
 	SPI_Regs *regs = spi_mspm0_regs(dev);
@@ -240,8 +240,7 @@ static void spi_mspm0_frame_rx(const struct device *dev, uint8_t dfs)
 	while (!DL_SPI_receiveDataCheck32(regs, &rx_val)) {
 		if (--spin == 0U) {
 			LOG_ERR("no RX frame after TX");
-			rx_val = 0;
-			break;
+			return -EIO;
 		}
 	}
 
@@ -254,21 +253,31 @@ static void spi_mspm0_frame_rx(const struct device *dev, uint8_t dfs)
 	}
 
 	spi_context_update_rx(&data->spi_ctx, dfs, 1);
+
+	return 0;
 }
 
 static void spi_mspm0_start_transfer(const struct device *dev, uint8_t dfs)
 {
 	struct spi_mspm0_data *data = dev->data;
+	SPI_Regs *regs = spi_mspm0_regs(dev);
+	uint32_t stale;
+	int ret = 0;
+
+	/* A frame that came in after a failed transfer is not part of this one */
+	while (DL_SPI_receiveDataCheck32(regs, &stale)) {
+	}
 
 	spi_context_cs_control(&data->spi_ctx, true);
 
-	while (spi_context_tx_on(&data->spi_ctx) || spi_context_rx_on(&data->spi_ctx)) {
+	while (ret == 0 &&
+	       (spi_context_tx_on(&data->spi_ctx) || spi_context_rx_on(&data->spi_ctx))) {
 		spi_mspm0_frame_tx(dev, dfs);
-		spi_mspm0_frame_rx(dev, dfs);
+		ret = spi_mspm0_frame_rx(dev, dfs);
 	}
 
 	spi_context_cs_control(&data->spi_ctx, false);
-	spi_context_complete(&data->spi_ctx, dev, 0);
+	spi_context_complete(&data->spi_ctx, dev, ret);
 }
 
 static int spi_mspm0_transceive(const struct device *dev, const struct spi_config *spi_cfg,

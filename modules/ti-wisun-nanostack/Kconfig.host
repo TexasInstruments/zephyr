@@ -150,22 +150,18 @@ if WISUN_SECURITY_PRESHARED_KEY
 
 config WISUN_PRESHARED_KEY_1
 	string "Pre-shared network key 1"
-	default "BB0608572CE14D7BA2D155499CC8519B"
 	help
-	  32 hexadecimal digits (16 bytes). The defaults are the public TI
-	  example keys: replace them.
+	  32 hexadecimal digits (16 bytes), for each of the four keys. There is
+	  no default: a build without own keys stops with an error.
 
 config WISUN_PRESHARED_KEY_2
 	string "Pre-shared network key 2"
-	default "1849835A01684FC8ACA583F37040F74C"
 
 config WISUN_PRESHARED_KEY_3
 	string "Pre-shared network key 3"
-	default "59EA58A4B8834938ADCB6BE388C26263"
 
 config WISUN_PRESHARED_KEY_4
 	string "Pre-shared network key 4"
-	default "E426B491BC054AF39B59F053EC128E5F"
 
 endif # WISUN_SECURITY_PRESHARED_KEY
 

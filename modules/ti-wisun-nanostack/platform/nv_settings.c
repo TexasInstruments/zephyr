@@ -32,7 +32,7 @@ LOG_MODULE_REGISTER(wisun_nv, CONFIG_WISUN_NV_SETTINGS_LOG_LEVEL);
 /* "wisun/nv/" + "ff/ffff/ffff" + NUL */
 #define NV_KEY_MAX_LEN (sizeof(NV_KEY_PREFIX) + 1 + 2 + 1 + 4 + 1 + 4)
 
-/* Serializes the scratch buffer and read-modify sequences */
+/* Serializes the scratch buffer and check-then-write sequences (Zephyr mutexes nest) */
 static K_MUTEX_DEFINE(nv_lock);
 static uint8_t nv_scratch[CONFIG_WISUN_NV_SETTINGS_ITEM_MAX_SIZE];
 static bool nv_ready;
@@ -114,7 +114,9 @@ static uint8_t nv_write(NVINTF_itemID_t id, uint16_t len, void *buf)
 	}
 
 	nv_key(key, id);
+	k_mutex_lock(&nv_lock, K_FOREVER);
 	ret = settings_save_one(key, buf, len);
+	k_mutex_unlock(&nv_lock);
 	if (ret < 0) {
 		LOG_ERR("write %s failed (%d)", key, ret);
 		return NVINTF_FAILURE;
@@ -194,28 +196,44 @@ static uint8_t nv_delete(NVINTF_itemID_t id)
 	return status;
 }
 
-static uint8_t nv_create(NVINTF_itemID_t id, uint32_t len, void *buf)
+/* Writes the item only if it is there (must_exist) or only if it is not. A failed look-up
+ * is an error, not a missing item. */
+static uint8_t nv_write_if(NVINTF_itemID_t id, uint32_t len, void *buf, bool must_exist)
 {
+	ssize_t item_len;
+	uint8_t status;
+
+	if (!nv_ready) {
+		return NVINTF_NOTREADY;
+	}
 	if (len > UINT16_MAX) {
 		return NVINTF_BADLENGTH;
 	}
-	if (nv_item_len(id) != 0U) {
-		return NVINTF_EXIST;
+
+	k_mutex_lock(&nv_lock, K_FOREVER);
+
+	item_len = nv_load(id, NULL, 0);
+	if (item_len < 0 && item_len != -ENOENT) {
+		status = NVINTF_FAILURE;
+	} else if ((item_len > 0) != must_exist) {
+		status = must_exist ? NVINTF_NOTFOUND : NVINTF_EXIST;
+	} else {
+		status = nv_write(id, (uint16_t)len, buf);
 	}
 
-	return nv_write(id, (uint16_t)len, buf);
+	k_mutex_unlock(&nv_lock);
+
+	return status;
+}
+
+static uint8_t nv_create(NVINTF_itemID_t id, uint32_t len, void *buf)
+{
+	return nv_write_if(id, len, buf, false);
 }
 
 static uint8_t nv_update(NVINTF_itemID_t id, uint32_t len, void *buf)
 {
-	if (len > UINT16_MAX) {
-		return NVINTF_BADLENGTH;
-	}
-	if (nv_item_len(id) == 0U) {
-		return NVINTF_NOTFOUND;
-	}
-
-	return nv_write(id, (uint16_t)len, buf);
+	return nv_write_if(id, len, buf, true);
 }
 
 static NVINTF_nvFuncts_t nv_functions = {

@@ -3,19 +3,19 @@
 
  @brief Wi-SUN RCP byte stream over the TRX SPI transport.
 
- The RCP firmware (loki-trx-rcp-wisun source/ti/trx/rcp/npi_tl_trxspi.c) carries
- the unchanged MT/NPI byte stream (0xFE SOF, 2 byte length, cmd0, cmd1, data,
- FCS) inside Req_WISUN_RCP (96) requests:
+ The RCP firmware carries the unchanged MT/NPI byte stream (0xFE SOF, 2 byte
+ length, cmd0, cmd1, data, FCS) inside Req_WISUN_RCP (96) requests:
 
    request       : [len][96][cmdType][payload...]
    cmdType 0x01  STREAM : payload = [seq][up to 112 bytes of the MT byte stream]
    cmdType 0x02  FLOW   : payload = [rx_free_lo][rx_free_hi] (firmware -> host)
    cmdType 0x03  RESET  : no payload; the firmware resets its stream sequence and flow state
-			  (it does NOT flush its NPI RX/TX buffers, see npi_tl_trxspi.c)
+			  (it does NOT flush its NPI RX/TX buffers)
 
  Requests inside one SPI block start on 4 byte boundaries.
- This is a port of loki-trx-rcp-wisun host_rcp/rcp_bridge.c; the behaviour is
- identical so the firmware sees the same traffic as with the pty bridge.
+ trx_link_send() and trx_link_reset() must not run at the same time as each other
+ or themselves: the caller serializes them (the MT layer holds its TX mutex). The
+ lock callbacks only protect the bus against trx_link_service().
  *****************************************************************************/
 #if !defined(TRX_SPI_LINK_H)
 #define TRX_SPI_LINK_H
@@ -46,7 +46,8 @@ extern "C" {
 #define TRXLINK_ERR_FULL   (-20) /* firmware stayed full for TRXLINK_RETRY_MAX attempts */
 #define TRXLINK_ERR_STATUS (-21) /* firmware rejected a request */
 
-/*! Receives MT stream bytes coming from the RCP */
+/*! Receives MT stream bytes coming from the RCP. Called with the bus locked: it must not call
+ * trx_link_send() or trx_link_reset(), but hand such work to another thread. */
 typedef void (*trx_link_sink)(void *user, const uint8_t *data, size_t len);
 
 struct trx_rcp_link {

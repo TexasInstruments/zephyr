@@ -2,7 +2,6 @@
  @file trx_spi_link.c
 
  @brief Wi-SUN RCP byte stream over the TRX SPI transport. See trx_spi_link.h.
-	Port of loki-trx-rcp-wisun host_rcp/rcp_bridge.c.
  *****************************************************************************/
 #include "trx_spi_link.h"
 #include <stdio.h>
@@ -61,12 +60,14 @@ static int parse_status(const uint8_t *rx, uint16_t rx_len, uint8_t expected_req
 	if ((rx[2] & 0x7FU) != expected_req) {
 		TRXLOG(TRXLOG_WARN, "link: LastStatus is for request type %u, expected %u",
 		       (unsigned)(rx[2] & 0x7FU), (unsigned)expected_req);
+		return -1;
 	}
 	if (sent_tid != 0U && (rx[3] & 0x0FU) != (sent_tid & 0x0FU)) {
 		TRXLOG(TRXLOG_WARN,
 		       "link: LastStatus tid %u does not match the request tid %u (stale or lost "
 		       "block?)",
 		       (unsigned)(rx[3] & 0x0FU), (unsigned)(sent_tid & 0x0FU));
+		return -1;
 	}
 	return (int)((rx[3] >> 4) & 0x0FU);
 }
@@ -205,6 +206,9 @@ int trx_link_reset(struct trx_rcp_link *l)
 	status = send_request(l, req, (uint8_t)sizeof(req));
 	if (status == TRXLINK_STATUS_SUCCESS) {
 		TRXLOG(TRXLOG_INFO, "link: RCP RESET acknowledged");
+		/* Only now: after a refused RESET the RCP keeps its sequence */
+		l->tx_seq = 0;
+		l->rx_seq_valid = 0;
 	} else {
 		l->reset_failures++;
 		if (status == TRXLINK_STATUS_INVALID_STATE) {
@@ -225,8 +229,6 @@ int trx_link_reset(struct trx_rcp_link *l)
 			TRXLOG(TRXLOG_WARN, "link: RCP RESET returned status %d", status);
 		}
 	}
-	l->tx_seq = 0;
-	l->rx_seq_valid = 0;
 	return status;
 }
 

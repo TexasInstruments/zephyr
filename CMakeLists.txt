@@ -788,6 +788,11 @@ foreach(module_name ${ZEPHYR_MODULE_NAMES})
     add_subdirectory(${ZEPHYR_CURRENT_CMAKE_DIR} ${CMAKE_BINARY_DIR}/modules/${module_name})
   endif()
 endforeach()
+
+# TI Wi-SUN Nanostack: the stack sources are the west project
+# ti-wisun-nanostack, which has no Zephyr module file. The Zephyr glue is in
+# this tree (modules/ti-wisun-nanostack) and is added here.
+add_subdirectory(modules/ti-wisun-nanostack ${CMAKE_BINARY_DIR}/modules/ti-wisun-nanostack)
 # Done processing modules, clear module variables
 set(ZEPHYR_CURRENT_MODULE_NAME)
 set(ZEPHYR_CURRENT_MODULE_DIR)

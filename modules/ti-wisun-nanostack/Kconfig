@@ -1,0 +1,22 @@
+# Copyright (c) 2026 Texas Instruments Incorporated
+# SPDX-License-Identifier: Apache-2.0
+
+menuconfig WISUN_RCP_HOST
+	bool "TI Wi-SUN FAN host (Nanostack) over a SPI RCP"
+	depends on SPI && GPIO
+	select CPP
+	help
+	  Runs the TI Wi-SUN FAN stack (TI Nanostack, upper MAC included) on
+	  the Zephyr host and drives an RCP running TIMAC (lower MAC,
+	  frequency hopping) over the TRX SPI link (ti,wisun-rcp node).
+	  The stack sources are taken unchanged from the west project
+	  ti-wisun-nanostack and the TI RCP host files from
+	  rcp_host in this directory; the rest of this glue directory adds
+	  the Zephyr platform layer, the MT transport and the TRX link
+	  backend.
+
+if WISUN_RCP_HOST
+orsource "Kconfig.host"
+endif
+
+orsource "Kconfig.nv"

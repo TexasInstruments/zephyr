@@ -1,0 +1,38 @@
+/*
+ * Copyright (c) 2026 Texas Instruments Incorporated
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Storage partition for the settings / NVS backend: 16 sectors of 1 KB at
+ * the top of flash bank 0.
+ */
+
+/* Replace the board's MCUboot layout (32 + 96 + 96 + 32 KB in bank 0) */
+/delete-node/ &boot_partition;
+/delete-node/ &slot0_partition;
+/delete-node/ &slot1_partition;
+/delete-node/ &storage_partition;
+
+&flash0 {
+	partitions {
+		compatible = "fixed-partitions";
+		#address-cells = <1>;
+		#size-cells = <1>;
+
+		code_partition: partition@0 {
+			label = "code";
+			reg = <0x0 DT_SIZE_K(240)>;
+		};
+
+		storage_partition: partition@3c000 {
+			label = "storage";
+			reg = <0x3c000 DT_SIZE_K(16)>;
+		};
+	};
+};
+
+/ {
+	chosen {
+		zephyr,code-partition = &code_partition;
+	};
+};

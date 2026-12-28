@@ -29,6 +29,9 @@ LOG_MODULE_REGISTER(spi_mspm0, CONFIG_SPI_LOG_LEVEL);
 #define SPI_DFS_8BIT  1
 #define SPI_DFS_16BIT 2
 
+/* Upper bound of the wait for the RX frame of a sent frame (FIFO polls) */
+#define SPI_MSPM0_RX_WAIT_LOOPS 100000U
+
 /* Range for SPI Serial Clock Rate (SCR) */
 #define MSPM0_SPI_SCR_MIN 0
 #define MSPM0_SPI_SCR_MAX 1023
@@ -226,8 +229,21 @@ static void spi_mspm0_frame_rx(const struct device *dev, uint8_t dfs)
 	struct spi_mspm0_data *data = dev->data;
 	SPI_Regs *regs = spi_mspm0_regs(dev);
 	uint32_t rx_val = 0;
+	uint32_t spin = SPI_MSPM0_RX_WAIT_LOOPS;
 
-	DL_SPI_receiveDataCheck32(regs, &rx_val);
+	/*
+	 * The controller can drop BUSY a moment before the received frame is in
+	 * the RX FIFO. Reading an empty FIFO here would store a 0 and leave the
+	 * real frame for the next read, which shifts the rest of the transfer by
+	 * one frame. Every frame sent returns one frame, so wait for it.
+	 */
+	while (!DL_SPI_receiveDataCheck32(regs, &rx_val)) {
+		if (--spin == 0U) {
+			LOG_ERR("no RX frame after TX");
+			rx_val = 0;
+			break;
+		}
+	}
 
 	if (dfs == SPI_DFS_8BIT) {
 		UNALIGNED_PUT((uint8_t)rx_val, (uint8_t *)data->spi_ctx.rx_buf);

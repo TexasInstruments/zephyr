@@ -3,13 +3,9 @@
 
  @brief Hardware independent TRX SPI master protocol core. See trx_spi_core.h.
 
- Ported from loki-trx-rcp-wisun host_rcp/trx_spi/trx_spi_master.c (tested
- against the TRX) with these deliberate differences:
-   - all bus access is through struct trx_spi_ops (no spidev/GPIO here);
-   - the request payload is zero padded to a 4-byte multiple and the CRC
-     covers the padded length, exactly like loki-trx-host host_lite
-     (prepAndSendTransaction, TRXHOST-664); the firmware skips the padding;
-   - debug hex dumps are removed from the data path.
+ All bus access is through struct trx_spi_ops (no spidev/GPIO here). The
+ request payload is zero padded to a 4-byte multiple and the CRC covers the
+ padded length; the firmware skips the padding.
  *****************************************************************************/
 #include "trx_spi_core.h"
 #include <string.h>
@@ -428,11 +424,14 @@ listen:
 		note_response(c, info);
 		if (info->error) {
 			if (note_error_block(c, &rx[TRX_HEADER_SIZE], info->payload_len) ==
-			    TRX_TRANSPORT_ERROR_CRC) {
+				    TRX_TRANSPORT_ERROR_CRC &&
+			    (rx[TRX_HEADER_SIZE + 2] >> 4) == tid_tx) {
 				return XCHG_REJECTED;
 			}
 			/* TID or allocation error: the request itself was queued and executed,
-			 * its LastStatus follows */
+			 * its LastStatus follows. A CRC error with another TID is a late one
+			 * for an earlier request, or the TID itself was damaged: then no
+			 * LastStatus comes and settle() finds out. */
 			continue;
 		}
 		/* A block is a list of 4-byte aligned requests: the LastStatus is normally
@@ -497,13 +496,15 @@ listen:
 /* After an exchange without a verdict: did the TRX execute the request that went out with
  * `tid`? A harmless request (UTIL_TIME) is sent with the same TID. If the TRX takes it
  * silently, the first one never arrived (returns 0). If the TRX answers TID_UNEXPECTED and
- * expects tid+1, the first one was executed (returns 1). Negative: could not find out. */
+ * expects tid+1, the first one was executed (returns 1). Negative: could not find out, also
+ * when an earlier probe got no answer: that probe may be what used up the TID. */
 static int settle(struct trx_spi_core *c, uint8_t tid)
 {
 	static const uint8_t probe[2] = {2U, TRX_REQ_UTIL_TIME};
 	uint8_t rx[TRX_SPIBLOCK_SIZE];
 	struct resp_info info;
 	const uint8_t *st;
+	bool probe_lost = false;
 	int i;
 
 	for (i = 0; i < TRX_SEND_COMMAND_MAX_ATTEMPTS; i++) {
@@ -518,13 +519,15 @@ static int settle(struct trx_spi_core *c, uint8_t tid)
 			return r;
 		}
 		if (r != XCHG_OK) {
+			probe_lost = true;
 			continue;
 		}
 		if (c->tid_expected == 0) {
 			return 0; /* probe took the TID: the request had not arrived */
 		}
 		if (c->tid_expected == tid_next(tid)) {
-			return 1; /* the request had arrived and was executed */
+			/* A late LastStatus of the request itself is proof in any case */
+			return (probe_lost && !c->late_valid) ? TRXSPI_ERR_TIMEOUT : 1;
 		}
 		/* TIDs were out of step for another reason; host_tid_tx is adopted, and the
 		 * request is treated as not delivered */

@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Weekly promotion, run by .github/workflows/zephyr-cd.yml.
-# Takes the newest Jenkins nightly in which every board passed, moves the main
+# Takes the newest Jenkins nightly in which every board passed (and reached the
+# pass rate set in Jenkins, PROMOTION_PASS_THRESHOLD on the nightly job), moves the main
 # branches of zephyr and ti-zephyr to the commits it tested (both or neither),
 # adds one west.yml commit on ti-zephyr main that pins zephyr to the promotion
 # tag, and tags both repositories cicd.<version>.<nightly time>.
@@ -204,6 +205,35 @@ fi
 echo
 
 JOB_PATH="job/${JENKINS_JOB//\//\/job\/}"
+
+# The pass rate every checked board needs: the default value of the parameter
+# PROMOTION_PASS_THRESHOLD of the Jenkins nightly job, so it is set in Jenkins only.
+# Pass rate = passed / (passed + failed), from the board's RESULT line.
+# Not set or empty: no pass-rate check (any nightly in which every board passed).
+PTREE='property%5BparameterDefinitions%5Bname,defaultParameterValue%5Bvalue%5D%5D%5D'
+PDEF=$(curl -sf "${JOPTS[@]}" "${URL}/${JOB_PATH}/api/json?tree=${PTREE}" || true)
+[[ -n "$PDEF" ]] || die "cannot read the parameters of the Jenkins job ${JENKINS_JOB}"
+# Only a Jenkins job answer counts: anything else (a login page, broken JSON)
+# stops here instead of reading as "no threshold set".
+if ! echo "$PDEF" | jq -e '(.property | type) == "array"' > /dev/null 2>&1; then
+  die "the Jenkins job ${JENKINS_JOB} did not answer with its parameters" \
+      "(not a Jenkins job JSON answer)"
+fi
+MIN_RATE=$(echo "$PDEF" | jq -r '[.property[]?.parameterDefinitions[]?
+            | select(.name == "PROMOTION_PASS_THRESHOLD")
+            | (.defaultParameterValue.value // "" | tostring)][0] // ""' \
+           | tr -d '[:space:]%') \
+  || die "cannot read PROMOTION_PASS_THRESHOLD from the parameters of ${JENKINS_JOB}"
+if [[ -n "$MIN_RATE" ]]; then
+  if [[ ! "$MIN_RATE" =~ ^[0-9]+(\.[0-9]+)?$ ]] \
+     || ! awk -v r="$MIN_RATE" 'BEGIN { exit !(r >= 0 && r <= 100) }'; then
+    die "PROMOTION_PASS_THRESHOLD of ${JENKINS_JOB} must be a number from 0 to 100," \
+        "not '${MIN_RATE}'"
+  fi
+  echo "pass rate needed on every checked board: ${MIN_RATE}% (PROMOTION_PASS_THRESHOLD in Jenkins)"
+else
+  echo "no PROMOTION_PASS_THRESHOLD on ${JENKINS_JOB}: the pass rate is not checked"
+fi
 JTREE='builds%5Bnumber,result,building,url,description,timestamp%5D%7B0,600%7D'
 BUILDS=$(curl -sf "${JOPTS[@]}" "${URL}/${JOB_PATH}/api/json?tree=${JTREE}" \
          | jq -c '[.builds[]? | select(.building == false)
@@ -218,15 +248,43 @@ echo
 NOW_MS=$(( $(date +%s) * 1000 ))
 MAX_MS=$(( MAX_AGE_DAYS * 86400 * 1000 ))
 PICK=""; PICK_TIZ=""; PICK_BUILD=""; PICK_SKIPPED=""; PICK_RT=""; PICK_WT=""; ALREADY=""; STOP=""
+PICK_RATES=""; LOW_RATE=""
 first() { grep -oE "$1" | head -n 1 | awk '{print $NF}' || true; }
 boards() {   # awk filter on the BOARD_RESULT lines -> "name (result), ..."
   echo "$LINES" | awk -v ign=" $IGNORE " "$1" | paste -sd',' - | sed 's/,/, /g'
 }
 
+# board_counts BOARD_RESULT-line: P and F = the board's passed and failed tests,
+# from its RESULT line in the nightly or, when the nightly has no counts, from
+# the board build's own console (its url= in the line). No counts: P empty and
+# F says why.
+J_ORIGIN=$(echo "$URL" | sed -E 's#^(https?://[^/]+).*#\1#')
+board_counts() {
+  local L="$1" U CODE RL
+  P=$(grep -oE ' passed=[0-9]+' <<< "$L" | head -n 1 | cut -d= -f2 || true)
+  F=$(grep -oE ' failed=[0-9]+' <<< "$L" | head -n 1 | cut -d= -f2 || true)
+  if [[ -z "$P" || -z "$F" ]]; then
+    P=""; F=""
+    U=$(grep -oE ' url=https?://[^ ]+' <<< "$L" | head -n 1 \
+        | sed -E 's#^ url=https?://[^/]+##' || true)
+    if [[ ! "$U" =~ ^(/[A-Za-z0-9_.-]+)*/job/[A-Za-z0-9_.%/-]+/[0-9]+/$ ]]; then
+      F="no pass counts"; return
+    fi
+    CODE=$(curl -s "${JOPTS[@]}" -o "$WORK/board.txt" -w '%{http_code}' \
+             "${J_ORIGIN}${U}consoleText" || true)
+    if [[ "$CODE" != 200 ]]; then F="its console not readable, HTTP ${CODE:-?}"; return; fi
+    RL=$(grep -aE 'RESULT: .* passed=[0-9]+ .*failed=[0-9]+' "$WORK/board.txt" | tail -n 1 || true)
+    P=$(grep -oE ' passed=[0-9]+' <<< "$RL" | head -n 1 | cut -d= -f2 || true)
+    F=$(grep -oE ' failed=[0-9]+' <<< "$RL" | head -n 1 | cut -d= -f2 || true)
+    if [[ -z "$P" || -z "$F" ]]; then P=""; F="no pass counts"; return; fi
+  fi
+  if (( P + F == 0 )); then P=""; F="no test ran"; fi
+}
+
 # Why build #N cannot be promoted (WHYNOT), from its own console; empty =
 # every checked board passed and the console names both commits and the run tag.
 judge() {
-  WHYNOT=""; SKIPPED=""; CHECKED=0
+  WHYNOT=""; SKIPPED=""; CHECKED=0; RATES=""
   LINES=$(echo "$CONSOLE" | grep -o 'BOARD_RESULT: .*' || true)
   if [[ -z "$LINES" ]]; then WHYNOT="SUCCESS but reported no boards - skipping"; return; fi
   # shellcheck disable=SC2016  # awk/jq program, not shell
@@ -246,6 +304,30 @@ judge() {
   fi
   CHECKED=$(echo "$LINES" | awk -v ign=" $IGNORE " 'index(ign, " "$2" ")==0' | wc -l | tr -d ' ')
   if [[ "$CHECKED" -eq 0 ]]; then WHYNOT="only ignored boards reported - skipping"; return; fi
+  if [[ -n "$MIN_RATE" ]]; then
+    # One "board rate" line per checked board (rate "-" = not known), and the
+    # boards below MIN_RATE. The counts come from the board's RESULT line:
+    # in BOARD_RESULT when the nightly has them, else from the board's console.
+    local L B P F RL LOWL=""
+    while IFS= read -r L; do
+      B=$(awk '{print $2}' <<< "$L")
+      ignored "$B" && continue
+      board_counts "$L"
+      if [[ -z "$P" ]]; then
+        RATES+="${B} -"$'\n'; LOWL+="${LOWL:+, }${B} (${F})"; continue
+      fi
+      RL=$(awk -v p="$P" -v f="$F" 'BEGIN { printf "%.4f", 100 * p / (p + f) }')
+      RATES+="${B} ${RL}"$'\n'
+      # Compared on the counts, not on the rounded rate: below when
+      # 100 * passed < threshold * (passed + failed).
+      if awk -v p="$P" -v f="$F" -v m="$MIN_RATE" 'BEGIN { exit !(100 * p < m * (p + f)) }'; then
+        LOWL+="${LOWL:+, }${B} ($(awk -v r="$RL" 'BEGIN { printf "%.1f%%", int(r * 10) / 10 }'))"
+      fi
+    done <<< "$LINES"
+    if [[ -n "$LOWL" ]]; then
+      WHYNOT="pass rate below ${MIN_RATE}% on: ${LOWL} - walking back"; return
+    fi
+  fi
   # shellcheck disable=SC2016  # awk/jq program, not shell
   SKIPPED=$(boards 'index(ign, " "$2" ")>0 {print $2" ("$3")"}')
   if [[ ! "$TC" =~ ^[0-9a-f]{40}$ ]]; then
@@ -299,7 +381,18 @@ for i in $(seq 0 $((COUNT - 1))); do
     continue
   fi
   judge
-  if [[ -n "$WHYNOT" ]]; then echo "$AT  $WHYNOT"; continue; fi
+  if [[ -n "$WHYNOT" ]]; then
+    echo "$AT  $WHYNOT"
+    if [[ "$WHYNOT" == "pass rate below "* ]]; then
+      LOW_RATE+="${LOW_RATE:+; }#${N}: ${WHYNOT#pass rate below "${MIN_RATE}"% on: }"
+      LOW_RATE="${LOW_RATE% - walking back}"
+    fi
+    continue
+  fi
+  # shellcheck disable=SC2016  # awk program, not shell
+  [[ -n "$RATES" ]] && PICK_RATES=$(printf '%s' "$RATES" \
+    | awk '$2 != "-" { printf "%s %.1f%%\n", $1, int($2 * 10) / 10 }' \
+    | paste -sd',' - | sed 's/,/, /g')
 
   if [[ "$C" == "$Z_MAIN_SHA" && ( "$TC" == "$T_MAIN_SHA" || "$TC" == "$T_MAIN_TESTED" ) ]]; then
     STOP="both mains already have build #$N (zephyr ${C:0:12}, ti-zephyr ${TC:0:12});"
@@ -320,8 +413,14 @@ if [[ -n "$ALREADY" ]]; then
 fi
 if [[ -z "$PICK" ]]; then
   MSG="${STOP:-no all-green nightly build was found}"
+  if [[ -n "$MIN_RATE" && -z "$STOP" ]]; then
+    MSG="no nightly build was found in which every checked board passed"
+    MSG+=" and reached ${MIN_RATE}%"
+  fi
   echo "NOT PROMOTING: $MSG"
   say "### Weekly promotion: nothing promoted"; say; say "$MSG"
+  [[ -n "$LOW_RATE" ]] && say "Below the pass rate (${MIN_RATE}%," \
+                               "PROMOTION_PASS_THRESHOLD in Jenkins): ${LOW_RATE}."
   exit 0
 fi
 
@@ -342,6 +441,11 @@ else
 fi
 say "Promotion tag and snapshot name: \`${SNAP_TAG}\` (nightly run \`${PICK_RT}\`)."
 [[ -n "$PICK_SKIPPED" ]] && say "Not checked (ignore list): ${PICK_SKIPPED}."
+if [[ -n "$MIN_RATE" ]]; then
+  say "Pass rate needed on every checked board: ${MIN_RATE}%" \
+      "(PROMOTION_PASS_THRESHOLD in Jenkins). Build #${PICK_BUILD}: ${PICK_RATES}."
+  [[ -n "$LOW_RATE" ]] && say "Newer nightlies not used, below ${MIN_RATE}%: ${LOW_RATE}."
+fi
 [[ -n "$REPORT_ONLY" ]] && say "${REPORT_ONLY}"
 say
 
@@ -506,6 +610,7 @@ for NAME in zephyr ti-zephyr; do
 done
 NOTE=""
 [[ -n "$PICK_SKIPPED" ]] && NOTE="Not checked (ignore list): ${PICK_SKIPPED}"
+[[ -n "$MIN_RATE" ]] && NOTE+="${NOTE:+$'\n'}Pass rate needed ${MIN_RATE}%: ${PICK_RATES}"
 tag_msg() {   # next main commit other-name other-commit
   printf '%s\n' "CI/CD snapshot ${SNAP_TAG}" "" "Promoted $1 -> $2." \
     "Every checked board passed on this commit in Jenkins nightly build #${PICK_BUILD}" \

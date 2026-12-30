@@ -31,6 +31,9 @@ tests:
     extra_args: EXTRA_DTC_OVERLAY_FILE="250khz.overlay"
     integration_platforms:
       - nrf52840dk/nrf52840
+    platform_allow:
+      - lp_am13e230
+      - lp_mspm33c321a
 
   drivers.spi.spi_mode1:
     extra_configs:
@@ -38,6 +41,9 @@ tests:
     extra_args: EXTRA_DTC_OVERLAY_FILE="500khz.overlay"
     integration_platforms:
       - nrf52840dk/nrf52840
+    platform_allow:
+      - lp_am13e230
+      - lp_mspm33c321a
 
   drivers.spi.spi_mode2:
     extra_configs:
@@ -45,6 +51,9 @@ tests:
     extra_args: EXTRA_DTC_OVERLAY_FILE="1mhz.overlay"
     integration_platforms:
       - nrf52840dk/nrf52840
+    platform_allow:
+      - lp_am13e230
+      - lp_mspm33c321a
 
   drivers.spi.spi_mode3:
     extra_configs:
@@ -52,6 +61,9 @@ tests:
     extra_args: EXTRA_DTC_OVERLAY_FILE="2mhz.overlay"
     integration_platforms:
       - nrf52840dk/nrf52840
+    platform_allow:
+      - lp_am13e230
+      - lp_mspm33c321a
 
   drivers.spi.spi_1M333333Hz:
     extra_configs:

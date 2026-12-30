@@ -5,7 +5,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 zephyr_include_directories(.)
-zephyr_include_directories(../../common)
+zephyr_include_directories(../../mspm_am13)
 
 zephyr_sources_ifdef(CONFIG_ARM_MPU mpu_regions.c)
 zephyr_sources(soc.c)

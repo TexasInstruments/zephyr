@@ -3,11 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-&unicomm13_0 {
-	status = "okay";
-};
-
 &unicomm13_0_spi {
+	pinctrl-0 = <&uc13_0_cs0_pa12>;
+	pinctrl-names = "default";
 	status = "okay";
 
 	slow@0 {

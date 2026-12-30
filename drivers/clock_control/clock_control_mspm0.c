@@ -12,10 +12,7 @@
 #include <zephyr/drivers/syscon.h>
 #include <zephyr/logging/log.h>
 
-#include <soc_cpuss.h>
 #include <soc_factoryregion.h>
-#include <soc_fri.h>
-#include <soc_memcfg.h>
 #include <soc_sysctl.h>
 
 LOG_MODULE_REGISTER(clock_control_mspm0, CONFIG_CLOCK_CONTROL_LOG_LEVEL);
@@ -43,6 +40,18 @@ LOG_MODULE_REGISTER(clock_control_mspm0, CONFIG_CLOCK_CONTROL_LOG_LEVEL);
 
 #if defined(CONFIG_SOC_SERIES_MSPM0L) || defined(CONFIG_SOC_SERIES_MSPM0G)
 #define MSPM0_HAS_CPUSS 1
+#endif
+
+#if defined(MSPM0_HAS_CPUSS)
+#include <soc_cpuss.h>
+#endif
+
+#if defined(MSPM0_CONFIGURE_WAIT_STATES)
+#include <soc_fri.h>
+#endif
+
+#if defined(MSPM0_HAS_RAM_WAIT_STATES)
+#include <soc_memcfg.h>
 #endif
 
 #define MSPM0_CLK_WAIT_TIMEOUT_US 10000

@@ -36,6 +36,8 @@ LOG_MODULE_REGISTER(clock_control_mspm0, CONFIG_CLOCK_CONTROL_LOG_LEVEL);
  */
 #if defined(CONFIG_SOC_SERIES_AM13E)
 #define MSPM0_HFXT_VIA_XTALCR 1
+/* Repeat X1CNT check 4 times, as mentioned in the TRM */
+#define MSPM0_HFXT_X1CNT_ROUNDS 4
 #endif
 
 #if defined(CONFIG_SOC_SERIES_MSPM0L) || defined(CONFIG_SOC_SERIES_MSPM0G)
@@ -1278,7 +1280,7 @@ static int clock_mspm0_configure_hfclk(const struct device *sysctl, enum mspm0_c
 			return ret;
 		}
 
-		for (int i = 0; i < 4; i++) {
+		for (int i = 0; i < MSPM0_HFXT_X1CNT_ROUNDS; i++) {
 			ret = syscon_write_reg(sysctl, SYSCTL_X1CNT_OFFSET, SYSCTL_X1CNT_CLR);
 			if (ret < 0) {
 				return ret;

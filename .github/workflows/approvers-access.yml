@@ -1,0 +1,133 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 Texas Instruments Incorporated
+# SPDX-License-Identifier: Apache-2.0
+
+name: Approvers access
+
+# Daily, on a change of the approver list, or Run workflow: give every login in
+# the APPROVERS list of approvals.yml read access to zephyr, ti-zephyr and
+# hal_ti, so that a review can be requested from it. Only a login with no
+# access and no invitation is invited. Existing access (read, write, admin,
+# direct, team or org) and existing invitations are never changed, re-sent or
+# removed: an expired invitation is only reported, so that an admin can send
+# it again with the intended permission. A login taken off the list keeps its
+# access until a repo admin removes it.
+#
+# Adding a collaborator needs Administration: write, which GITHUB_TOKEN cannot
+# have, so the token comes from a GitHub App installed on the three repos.
+
+on:
+  schedule:
+    - cron: '30 1 * * *'        # 01:30 UTC = 07:00 IST, daily
+  push:
+    branches: [v4.4.0-ti-next]
+    paths: [.github/workflows/approvals.yml]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Only report who would be invited
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: approvers-access
+  cancel-in-progress: false
+
+env:
+  REPOS: zephyr ti-zephyr hal_ti
+  # pull = read
+  PERMISSION: pull
+
+jobs:
+  sync:
+    name: Invite missing approvers
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Get a token from the GitHub App
+        id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ secrets.APPROVERS_APP_CLIENT_ID }}
+          private-key: ${{ secrets.APPROVERS_APP_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: |
+            zephyr
+            ti-zephyr
+            hal_ti
+          permission-administration: write
+
+      # The list is read from the default branch, the one the approvals check
+      # itself runs from.
+      - name: Checkout the approver list
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.event.repository.default_branch || github.ref_name }}
+          sparse-checkout: .github/workflows/approvals.yml
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Invite
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          OWNER: ${{ github.repository_owner }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
+        run: |
+          set -euo pipefail
+          yq -r '.env.APPROVERS' .github/workflows/approvals.yml \
+            | tr -d '\r' | sed 's/[[:space:]]//g; /^$/d' | sort -fu > approvers.txt
+          if [ ! -s approvers.txt ]; then
+            echo "::error::APPROVERS list is empty or missing in approvals.yml"
+            exit 1
+          fi
+          echo "$(wc -l < approvers.txt) approvers in the list (dry run: $DRY_RUN)"
+
+          summary() { echo "$*" >> "$GITHUB_STEP_SUMMARY"; }
+          summary "| Repository | Login | Result |"
+          summary "|---|---|---|"
+          failed=0
+          for repo in $REPOS; do
+            # Everyone with access (outside, direct, team, org owner) and every
+            # open invitation, lower case: GitHub logins are case-insensitive.
+            gh api --paginate "repos/$OWNER/$repo/collaborators?affiliation=all&per_page=100" \
+              --jq '.[].login' | tr '[:upper:]' '[:lower:]' | sort -u > have.txt
+            gh api --paginate "repos/$OWNER/$repo/invitations?per_page=100" \
+              --jq '.[] | "\(.invitee.login) \(.expired) \(.permissions)"' > invites.txt
+            while read -r login; do
+              lc=$(printf '%s' "$login" | tr '[:upper:]' '[:lower:]')
+              if ! printf '%s' "$login" | grep -Eq '^[A-Za-z0-9]([A-Za-z0-9-]{0,38})$'; then
+                echo "::warning::$login: not a valid GitHub login"
+                summary "| $repo | $login | invalid login |"
+                continue
+              fi
+              grep -qxF "$lc" have.txt && continue
+              inv=$(awk -v u="$lc" 'tolower($1) == u' invites.txt | head -n 1)
+              if [ -n "$inv" ]; then
+                read -r _ expired perm <<< "$inv"
+                if [ "$expired" = true ]; then
+                  echo "::warning::$repo: $login: invitation ($perm) expired, send it again"
+                  summary "| $repo | $login | invitation ($perm) expired, send it again |"
+                else
+                  echo "$repo: $login: invitation ($perm) pending"
+                fi
+                continue
+              fi
+              if [ "$DRY_RUN" = true ]; then
+                echo "$repo: $login: would be invited"
+                summary "| $repo | $login | would be invited |"
+                continue
+              fi
+              if gh api -X PUT "repos/$OWNER/$repo/collaborators/$login" \
+                   -f permission="$PERMISSION" > /dev/null; then
+                echo "$repo: $login: invited (read)"
+                summary "| $repo | $login | invited |"
+              else
+                echo "::error::$repo: $login: invitation failed"
+                summary "| $repo | $login | failed |"
+                failed=1
+              fi
+            done < approvers.txt
+          done
+          exit "$failed"

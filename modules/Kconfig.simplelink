@@ -53,6 +53,18 @@ config HAS_CC23X1_SDK
 config HAS_CC35XX_SDK
 	bool
 
+config TI_BLE_TRANSPORT_SHARED
+	bool
+	help
+	  Selects the shared-memory (memory-mapped) HCI transport in the TI
+	  BLE interface. Selected by the CC35xx Bluetooth controller.
+
+config TI_BLE_TRANSPORT_SERIAL
+	bool
+	help
+	  Selects the serial (UART) HCI transport in the TI BLE interface.
+	  Selected by the CC33xx Bluetooth controller.
+
 # CC27XXX10 SDK HAL configuration
 
 config HAS_CC27XXX10_SDK

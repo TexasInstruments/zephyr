@@ -26,6 +26,9 @@ config RCL_DRIVER
 	  Kconfig can depend on it; the prompt, dependencies and defaults are
 	  provided by the TI HAL module.
 
+endif # SOC_FAMILY_TI_SIMPLELINK
+
+# Kept outside the family guard: also selected by WIFI_TI_CC3XXX
 config TI_SIMPLELINK_DYNAMIC_DPL_OBJECTS
 	bool
 	help
@@ -50,4 +53,3 @@ config TI_DPL_TASK_STACK_SIZE
 	  thread. This is independent of CONFIG_DYNAMIC_THREAD_STACK_SIZE,
 	  which governs the generic Zephyr dynamic thread pool and is used
 	  by e.g. pthread_create() with a NULL attr argument.
-endif # SOC_FAMILY_TI_SIMPLELINK

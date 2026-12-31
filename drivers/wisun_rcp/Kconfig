@@ -1,0 +1,17 @@
+# Copyright (c) 2026 Texas Instruments Incorporated
+# SPDX-License-Identifier: Apache-2.0
+
+menuconfig WISUN_RCP_LINK
+	bool "Wi-SUN radio co-processor (RCP) link over SPI"
+	depends on SPI && GPIO
+
+if WISUN_RCP_LINK
+
+orsource "Kconfig.link"
+orsource "Kconfig.mt"
+
+module = WISUN_RCP_HOST_LINK
+module-str = wisun_rcp_host_link
+source "subsys/logging/Kconfig.template.log_config"
+
+endif # WISUN_RCP_LINK

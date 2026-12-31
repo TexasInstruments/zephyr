@@ -1,0 +1,21 @@
+/*
+ * Copyright (c) 2026 Texas Instruments Incorporated
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+&spi1 {
+	status = "okay";
+	pinctrl-0 = <&spi1_sclk_pb31 &spi1_pico_pb8 &spi1_poci_pb7>;
+	pinctrl-names = "default";
+	cs-gpios = <&gpiob 6 GPIO_ACTIVE_LOW>;
+
+	wisun_rcp: wisun-rcp@0 {
+		compatible = "ti,wisun-rcp";
+		reg = <0>;
+		spi-max-frequency = <4000000>;
+		int-gpios = <&gpioa 27 GPIO_ACTIVE_LOW>;
+		/* Driven high to run, low to reset */
+		reset-gpios = <&gpiob 4 GPIO_ACTIVE_HIGH>;
+	};
+};

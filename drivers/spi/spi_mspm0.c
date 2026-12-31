@@ -29,6 +29,9 @@ LOG_MODULE_REGISTER(spi_mspm0, CONFIG_SPI_LOG_LEVEL);
 #define SPI_DFS_8BIT  1
 #define SPI_DFS_16BIT 2
 
+/* Upper bound of the wait for the RX frame of a sent frame (FIFO polls) */
+#define SPI_MSPM0_RX_WAIT_LOOPS 100000U
+
 /* Range for SPI Serial Clock Rate (SCR) */
 #define MSPM0_SPI_SCR_MIN 0
 #define MSPM0_SPI_SCR_MAX 1023
@@ -221,13 +224,25 @@ static void spi_mspm0_frame_tx(const struct device *dev, uint8_t dfs)
 	spi_context_update_tx(&data->spi_ctx, dfs, 1);
 }
 
-static void spi_mspm0_frame_rx(const struct device *dev, uint8_t dfs)
+static int spi_mspm0_frame_rx(const struct device *dev, uint8_t dfs)
 {
 	struct spi_mspm0_data *data = dev->data;
 	SPI_Regs *regs = spi_mspm0_regs(dev);
 	uint32_t rx_val = 0;
+	uint32_t spin = SPI_MSPM0_RX_WAIT_LOOPS;
 
-	DL_SPI_receiveDataCheck32(regs, &rx_val);
+	/*
+	 * The controller can drop BUSY a moment before the received frame is in
+	 * the RX FIFO. Reading an empty FIFO here would store a 0 and leave the
+	 * real frame for the next read, which shifts the rest of the transfer by
+	 * one frame. Every frame sent returns one frame, so wait for it.
+	 */
+	while (!DL_SPI_receiveDataCheck32(regs, &rx_val)) {
+		if (--spin == 0U) {
+			LOG_ERR("no RX frame after TX");
+			return -EIO;
+		}
+	}
 
 	if (dfs == SPI_DFS_8BIT) {
 		UNALIGNED_PUT((uint8_t)rx_val, (uint8_t *)data->spi_ctx.rx_buf);
@@ -238,21 +253,31 @@ static void spi_mspm0_frame_rx(const struct device *dev, uint8_t dfs)
 	}
 
 	spi_context_update_rx(&data->spi_ctx, dfs, 1);
+
+	return 0;
 }
 
 static void spi_mspm0_start_transfer(const struct device *dev, uint8_t dfs)
 {
 	struct spi_mspm0_data *data = dev->data;
+	SPI_Regs *regs = spi_mspm0_regs(dev);
+	uint32_t stale;
+	int ret = 0;
+
+	/* A frame that came in after a failed transfer is not part of this one */
+	while (DL_SPI_receiveDataCheck32(regs, &stale)) {
+	}
 
 	spi_context_cs_control(&data->spi_ctx, true);
 
-	while (spi_context_tx_on(&data->spi_ctx) || spi_context_rx_on(&data->spi_ctx)) {
+	while (ret == 0 &&
+	       (spi_context_tx_on(&data->spi_ctx) || spi_context_rx_on(&data->spi_ctx))) {
 		spi_mspm0_frame_tx(dev, dfs);
-		spi_mspm0_frame_rx(dev, dfs);
+		ret = spi_mspm0_frame_rx(dev, dfs);
 	}
 
 	spi_context_cs_control(&data->spi_ctx, false);
-	spi_context_complete(&data->spi_ctx, dev, 0);
+	spi_context_complete(&data->spi_ctx, dev, ret);
 }
 
 static int spi_mspm0_transceive(const struct device *dev, const struct spi_config *spi_cfg,

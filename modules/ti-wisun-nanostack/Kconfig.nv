@@ -1,0 +1,32 @@
+# Copyright (c) 2026 Texas Instruments Incorporated
+# SPDX-License-Identifier: Apache-2.0
+
+config WISUN_NV_SETTINGS
+	bool "Wi-SUN stack persistent storage on the settings subsystem"
+	depends on SETTINGS
+	default y if WISUN_RCP_HOST
+	help
+	  Stores the Wi-SUN stack's NV items (network info, PMK/PTK, frame
+	  counters, RPL state) as settings values under "wisun/nv/", so the
+	  node rejoins after a reset without a new authentication. The flash
+	  partition and backend (NVS...) are those of the settings subsystem.
+
+	  Without it the stack keeps nothing and does a full join after each
+	  reset.
+
+if WISUN_NV_SETTINGS
+
+config WISUN_NV_SETTINGS_ITEM_MAX_SIZE
+	int "Largest Wi-SUN NV item (bytes)"
+	default 256
+	range 64 2048
+	help
+	  Size of the buffer items are read through. The router node's largest
+	  item is the network info (about 150 bytes). It must also fit one
+	  item of the settings backend (one NVS sector).
+
+module = WISUN_NV_SETTINGS
+module-str = wisun_nv
+source "subsys/logging/Kconfig.template.log_config"
+
+endif # WISUN_NV_SETTINGS

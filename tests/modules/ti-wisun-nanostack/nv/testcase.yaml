@@ -1,0 +1,12 @@
+common:
+  tags:
+    - wisun
+    - settings
+  platform_allow:
+    - native_sim
+    - native_sim/native/64
+    - lp_mspm0g3519
+  integration_platforms:
+    - native_sim
+tests:
+  modules.ti_wisun_nanostack.nv.settings: {}

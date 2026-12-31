@@ -1,8 +1,9 @@
-/******************************************************************************
- @file trx_spi_link.c
-
- @brief Wi-SUN RCP byte stream over the TRX SPI transport. See trx_spi_link.h.
- *****************************************************************************/
+/*
+ * Copyright (c) 2026 Texas Instruments Incorporated
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Wi-SUN RCP byte stream over the TRX SPI transport. See trx_spi_link.h.
+ */
 #include "trx_spi_link.h"
 #include <stdio.h>
 #include <string.h>
@@ -10,7 +11,8 @@
 #define ENVELOPE_LEN        3U
 #define STREAM_HDR          (ENVELOPE_LEN + 1U)
 /* TRX_Request_LastStatus (TRX.h): [len=4][request=1][req:7|res0:1][tid:4 low | status:4 high] +
- * params */
+ * params
+ */
 #define LAST_STATUS_MIN_LEN 4U
 #define BLOCK_ALIGN         4U
 #define MAX_REQ_LEN         (STREAM_HDR + TRXLINK_CHUNK_MAX)
@@ -53,20 +55,20 @@ static int parse_status(const uint8_t *rx, uint16_t rx_len, uint8_t expected_req
 {
 	if (rx_len < LAST_STATUS_MIN_LEN || rx[1] != TRX_REQ_LAST_STATUS) {
 		TRXLOG(TRXLOG_ERROR, "link: malformed LastStatus (len %u, request %u)",
-		       (unsigned)rx_len, (rx_len >= 2) ? (unsigned)rx[1] : 0U);
+		       (unsigned int)rx_len, (rx_len >= 2) ? (unsigned int)rx[1] : 0U);
 		trx_spi_log_hex(TRXLOG_ERROR, "malformed LastStatus", rx, rx_len);
 		return -1;
 	}
 	if ((rx[2] & 0x7FU) != expected_req) {
 		TRXLOG(TRXLOG_WARN, "link: LastStatus is for request type %u, expected %u",
-		       (unsigned)(rx[2] & 0x7FU), (unsigned)expected_req);
+		       (unsigned int)(rx[2] & 0x7FU), (unsigned int)expected_req);
 		return -1;
 	}
 	if (sent_tid != 0U && (rx[3] & 0x0FU) != (sent_tid & 0x0FU)) {
 		TRXLOG(TRXLOG_WARN,
 		       "link: LastStatus tid %u does not match the request tid %u (stale or lost "
 		       "block?)",
-		       (unsigned)(rx[3] & 0x0FU), (unsigned)(sent_tid & 0x0FU));
+		       (unsigned int)(rx[3] & 0x0FU), (unsigned int)(sent_tid & 0x0FU));
 		return -1;
 	}
 	return (int)((rx[3] >> 4) & 0x0FU);
@@ -85,7 +87,7 @@ static int send_request(struct trx_rcp_link *l, const uint8_t *req, uint8_t len)
 	unlock(l);
 	if (ret < 0) {
 		TRXLOG(TRXLOG_ERROR, "link: request type %u (%u bytes) failed: core error %d",
-		       (unsigned)req[1], (unsigned)len, ret);
+		       (unsigned int)req[1], (unsigned int)len, ret);
 		return ret;
 	}
 	status = parse_status(rx, rx_len, req[1], l->core.last_tid_sent);
@@ -127,7 +129,8 @@ int trx_link_send(struct trx_rcp_link *l, const uint8_t *data, size_t len)
 				break;
 			}
 			/* Firmware NPI RX ring full: wait for a FLOW message or the retry period.
-			 * The bus lock is NOT held here, so the receive side keeps draining. */
+			 * The bus lock is NOT held here, so the receive side keeps draining.
+			 */
 			l->retry_count++;
 			attempt++;
 			if (attempt == 1) {
@@ -137,22 +140,23 @@ int trx_link_send(struct trx_rcp_link *l, const uint8_t *data, size_t len)
 				l->retry_max_run = attempt;
 			}
 			/* One refusal is normal flow control (always at start-up, while the
-			 * RCP stack comes up): only a long run is worth a warning */
+			 * RCP stack comes up): only a long run is worth a warning
+			 */
 			if (attempt == 1 || (attempt % 100) == 0) {
 				TRXLOG((attempt == 1) ? TRXLOG_DEBUG : TRXLOG_WARN,
 				       "link: RCP refused chunk seq %u (INVALID_STATE: RX ring "
 				       "full or stack not up), "
 				       "retry %u/%u, rx_free=%u",
-				       (unsigned)l->tx_seq, (unsigned)attempt, TRXLINK_RETRY_MAX,
-				       (unsigned)l->rx_free);
+				       (unsigned int)l->tx_seq, (unsigned int)attempt,
+				       TRXLINK_RETRY_MAX, (unsigned int)l->rx_free);
 			}
 			if (attempt >= TRXLINK_RETRY_MAX) {
 				l->full_aborts++;
 				TRXLOG(TRXLOG_ERROR,
 				       "link: RCP stayed full for %u retries, giving up on %u of "
 				       "%u bytes (seq %u)",
-				       TRXLINK_RETRY_MAX, (unsigned)(len - offset), (unsigned)len,
-				       (unsigned)l->tx_seq);
+				       TRXLINK_RETRY_MAX, (unsigned int)(len - offset),
+				       (unsigned int)len, (unsigned int)l->tx_seq);
 				return TRXLINK_ERR_FULL;
 			}
 			if (l->flow_updates == flow_before) {
@@ -169,16 +173,16 @@ int trx_link_send(struct trx_rcp_link *l, const uint8_t *data, size_t len)
 			       "bad chunk length; "
 			       "15=not implemented: RCP firmware lacks Req_WISUN_RCP or is an old "
 			       "image; 2=fail)",
-			       (unsigned)l->tx_seq, status);
+			       (unsigned int)l->tx_seq, status);
 			return TRXLINK_ERR_STATUS;
 		}
 		if (attempt > 0) {
 			TRXLOG(TRXLOG_DEBUG, "link: chunk seq %u accepted after %u retries",
-			       (unsigned)l->tx_seq, (unsigned)attempt);
+			       (unsigned int)l->tx_seq, (unsigned int)attempt);
 		}
 		TRXLOG(TRXLOG_DEBUG, "link: TX chunk seq %u, %u bytes (%u/%u of frame)",
-		       (unsigned)l->tx_seq, (unsigned)chunk, (unsigned)(offset + chunk),
-		       (unsigned)len);
+		       (unsigned int)l->tx_seq, (unsigned int)chunk, (unsigned int)(offset + chunk),
+		       (unsigned int)len);
 		/* The sequence number advances only for an accepted chunk, so a retry repeats it */
 		l->tx_seq++;
 		l->tx_bytes += chunk;
@@ -247,21 +251,22 @@ static void handle_rcp_request(struct trx_rcp_link *l, const uint8_t *req, uint8
 			       "link: RX sequence gap: got %u, expected %u (stream bytes lost; MT "
 			       "FCS will reject "
 			       "the damaged frame)",
-			       (unsigned)seq, (unsigned)(uint8_t)(l->rx_seq + 1U));
+			       (unsigned int)seq, (unsigned int)(uint8_t)(l->rx_seq + 1U));
 		}
 		if (l->rx_seq_valid && seq == 0U && l->rx_seq != 0xFFU) {
 			/* The stream sequence starts again at 0 only when the RCP firmware
 			 * starts: the radio has restarted under a running host. Its MAC
 			 * state (keys, hopping schedule, neighbours) is gone, so it no longer
-			 * receives for this node although the stack still shows "joined". */
+			 * receives for this node although the stack still shows "joined".
+			 */
 			l->peer_restarts++;
 			TRXLOG(TRXLOG_ERROR,
 			       "link: the RCP restarted on its own (stream sequence back at 0 "
 			       "after %u): its MAC state is lost, restart %u",
-			       (unsigned)l->rx_seq, (unsigned)l->peer_restarts);
+			       (unsigned int)l->rx_seq, (unsigned int)l->peer_restarts);
 		}
-		TRXLOG(TRXLOG_DEBUG, "link: RX chunk seq %u, %u bytes", (unsigned)seq,
-		       (unsigned)(req_len - STREAM_HDR));
+		TRXLOG(TRXLOG_DEBUG, "link: RX chunk seq %u, %u bytes", (unsigned int)seq,
+		       (unsigned int)(req_len - STREAM_HDR));
 		l->rx_seq = seq;
 		l->rx_seq_valid = 1;
 		l->rx_bytes += (uint32_t)(req_len - STREAM_HDR);
@@ -274,14 +279,14 @@ static void handle_rcp_request(struct trx_rcp_link *l, const uint8_t *req, uint8
 		l->rx_free = (uint16_t)(req[3] | ((uint16_t)req[4] << 8));
 		l->flow_updates++;
 		TRXLOG(TRXLOG_DEBUG, "link: FLOW update, RCP rx ring free = %u bytes",
-		       (unsigned)l->rx_free);
+		       (unsigned int)l->rx_free);
 	} else {
 		l->unknown_cmds++;
 		TRXLOG(TRXLOG_WARN,
 		       "link: ignoring unknown Req_WISUN_RCP cmdType 0x%02X (%u bytes): host and "
 		       "firmware "
 		       "protocol versions differ?",
-		       (unsigned)req[2], (unsigned)req_len);
+		       (unsigned int)req[2], (unsigned int)req_len);
 	}
 }
 
@@ -289,7 +294,7 @@ void trx_link_on_block(struct trx_rcp_link *l, const uint8_t *payload, uint16_t 
 {
 	uint16_t offset = 0;
 
-	TRXLOG(TRXLOG_TRACE, "link: parsing block of %u bytes", (unsigned)len);
+	TRXLOG(TRXLOG_TRACE, "link: parsing block of %u bytes", (unsigned int)len);
 
 	while ((uint16_t)(offset + 2U) <= len) {
 		const uint8_t req_len = payload[offset];
@@ -299,7 +304,7 @@ void trx_link_on_block(struct trx_rcp_link *l, const uint8_t *payload, uint16_t 
 			TRXLOG(TRXLOG_WARN,
 			       "link: malformed request at offset %u of %u-byte block (len field "
 			       "%u): rest ignored",
-			       (unsigned)offset, (unsigned)len, (unsigned)req_len);
+			       (unsigned int)offset, (unsigned int)len, (unsigned int)req_len);
 			trx_spi_log_hex(TRXLOG_WARN, "malformed block", payload, len);
 			break;
 		}
@@ -345,19 +350,21 @@ void trx_link_log_stats(const struct trx_rcp_link *l, int level)
 	TRXLOG(level,
 	       "link stats: tx_bytes=%u tx_chunks=%u rx_bytes=%u rx_chunks=%u flow_updates=%u "
 	       "rx_free=%u resets=%u rcp_restarts=%u",
-	       (unsigned)l->tx_bytes, (unsigned)l->tx_chunks, (unsigned)l->rx_bytes,
-	       (unsigned)l->rx_chunks, (unsigned)l->flow_updates, (unsigned)l->rx_free,
-	       (unsigned)l->resets_sent, (unsigned)l->peer_restarts);
+	       (unsigned int)l->tx_bytes, (unsigned int)l->tx_chunks, (unsigned int)l->rx_bytes,
+	       (unsigned int)l->rx_chunks, (unsigned int)l->flow_updates, (unsigned int)l->rx_free,
+	       (unsigned int)l->resets_sent, (unsigned int)l->peer_restarts);
 	TRXLOG(level, "link prof: send_n=%u send_us=%llu gap_n=%u gap_us=%llu",
-	       (unsigned)l->prof_send_n, (unsigned long long)l->prof_send_us,
-	       (unsigned)l->prof_gap_n, (unsigned long long)l->prof_gap_us);
+	       (unsigned int)l->prof_send_n, (unsigned long long)l->prof_send_us,
+	       (unsigned int)l->prof_gap_n, (unsigned long long)l->prof_gap_us);
 	TRXLOG(level,
 	       "link errors: refused=%u retries=%u longest=%u gave_up=%u rejected=%u seq_err=%u "
 	       "bad_status=%u reset_fail=%u unknown=%u malformed=%u empty_int=%u",
-	       (unsigned)l->refused_chunks, (unsigned)l->retry_count, (unsigned)l->retry_max_run,
-	       (unsigned)l->full_aborts, (unsigned)l->rejected_chunks, (unsigned)l->seq_errors,
-	       (unsigned)l->bad_status, (unsigned)l->reset_failures, (unsigned)l->unknown_cmds,
-	       (unsigned)l->malformed_blocks, (unsigned)l->empty_service);
+	       (unsigned int)l->refused_chunks, (unsigned int)l->retry_count,
+	       (unsigned int)l->retry_max_run, (unsigned int)l->full_aborts,
+	       (unsigned int)l->rejected_chunks, (unsigned int)l->seq_errors,
+	       (unsigned int)l->bad_status, (unsigned int)l->reset_failures,
+	       (unsigned int)l->unknown_cmds, (unsigned int)l->malformed_blocks,
+	       (unsigned int)l->empty_service);
 	{
 		char tx_age[24];
 		char rx_age[24];

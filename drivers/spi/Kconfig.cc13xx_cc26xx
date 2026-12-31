@@ -10,3 +10,12 @@ config SPI_CC13XX_CC26XX
 	select PINCTRL
 	help
 	  Enable support for the TI SimpleLink CC13xx / CC26xx SPI peripheral
+
+config SPI_CC13XX_CC26XX_DMA_DRIVEN
+	bool "DMA support for TI CC13XX_CC26XX SPI devices"
+	depends on SPI_CC13XX_CC26XX && SOC_SERIES_CC13X4_CC26X4
+	select DMA
+	help
+	  DMA driven mode offloads data transfer tasks from the CPU. It is
+	  required for peripheral mode and for the asynchronous API, and is
+	  used by instances that have "dmas" set in devicetree.

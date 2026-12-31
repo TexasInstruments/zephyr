@@ -29,3 +29,16 @@ config BT_LL_HEAP_SIZE
 	hex "TI BLE LL Heap Size"
 	depends on BT
 	default 0x4000
+
+config BT_LL_RL_SIZE
+	int "TI BLE LL Resolving List size"
+	depends on BT
+	range 1 16
+	default 16 if HAS_CC27XXX10_SDK || HAS_CC27XXX20_SDK
+	default 8 if HAS_CC23X0_SDK || HAS_CC23X1_SDK
+	default 2
+	help
+	  Number of resolving list entries the controller allocates. Values
+	  above the capacity the controller library was built with are
+	  clamped to that capacity. When the list is full the host falls back
+	  to host-based address resolution.

@@ -8,6 +8,8 @@
 };
 
 &unicomm0_spi {
+	pinctrl-0 = <&uc0_cts_cs0_pa29>;
+	pinctrl-names = "default";
 	status = "okay";
 
 	rx-fifo-threshold = <4>;

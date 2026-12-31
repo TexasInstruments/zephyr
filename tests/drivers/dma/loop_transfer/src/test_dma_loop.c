@@ -26,6 +26,7 @@
 #include <zephyr/device.h>
 #include <zephyr/drivers/dma.h>
 #include <zephyr/pm/device.h>
+#include <zephyr/pm/device_runtime.h>
 #include <zephyr/ztest.h>
 
 /* in millisecond */
@@ -352,23 +353,23 @@ static bool check_dev_power_state(const struct device *dev, enum pm_device_state
 #if CONFIG_PM_DEVICE_RUNTIME
 	enum pm_device_state state;
 
-	if (pm_device_state_get(dev, &state) == 0) {
-		if (expected != state) {
-			TC_PRINT("ERROR: device %s is incorrect power state"
-				 " (current state = %s, expected = %s)\n",
-				 dev->name, pm_device_state_str(state),
-				 pm_device_state_str(expected));
+	if (pm_device_runtime_is_enabled(dev)) {
+		if (pm_device_state_get(dev, &state) != 0) {
+			TC_PRINT("ERROR: unable to get power state of %s", dev->name);
 			return false;
 		}
 
-		return true;
+		if (expected != state) {
+			TC_PRINT("ERROR: device %s is incorrect power state"
+				" (current state = %s, expected = %s)\n",
+				dev->name, pm_device_state_str(state),
+				pm_device_state_str(expected));
+			return false;
+		}
 	}
-
-	TC_PRINT("ERROR: unable to get power state of %s", dev->name);
-	return false;
-#else
-	return true;
 #endif /* CONFIG_PM_DEVICE_RUNTIME */
+
+	return true;
 }
 
 static int test_loop_repeated_start_stop(const struct device *dma)

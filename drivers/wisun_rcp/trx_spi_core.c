@@ -1,12 +1,10 @@
-/******************************************************************************
- @file trx_spi_core.c
-
- @brief Hardware independent TRX SPI master protocol core. See trx_spi_core.h.
-
- All bus access is through struct trx_spi_ops (no spidev/GPIO here). The
- request payload is zero padded to a 4-byte multiple and the CRC covers the
- padded length; the firmware skips the padding.
- *****************************************************************************/
+/*
+ * Copyright (c) 2026 Texas Instruments Incorporated
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Hardware independent TRX SPI master protocol core. See trx_spi_core.h.
+ * The request payload is zero padded to a 4-byte multiple and the CRC covers the padding.
+ */
 #include "trx_spi_core.h"
 #include <string.h>
 
@@ -20,8 +18,10 @@ static void crc_init_table(void)
 {
 	uint16_t i;
 	int b;
+
 	for (i = 0; i < 256; i++) {
 		uint16_t crc = (uint16_t)(i << 8);
+
 		for (b = 0; b < 8; b++) {
 			crc = (crc & 0x8000U) ? (uint16_t)((crc << 1) ^ 0x1021U)
 					      : (uint16_t)(crc << 1);
@@ -35,6 +35,7 @@ uint16_t trx_spi_crc16(const uint8_t *data, uint16_t len)
 {
 	uint16_t crc = 0xFFFFU;
 	uint16_t i;
+
 	if (!crc_table_ready) {
 		crc_init_table();
 	}
@@ -63,22 +64,22 @@ static bool parse_response(const uint8_t *rx, uint16_t rx_len, struct resp_info 
 	uint16_t crc_wire;
 
 	if (rx_len < (TRX_HEADER_SIZE + TRX_CRC_SIZE)) {
-		TRXLOG(TRXLOG_ERROR, "rx block too short: %u bytes (need >= %d)", (unsigned)rx_len,
-		       TRX_HEADER_SIZE + TRX_CRC_SIZE);
+		TRXLOG(TRXLOG_ERROR, "rx block too short: %u bytes (need >= %d)",
+		       (unsigned int)rx_len, TRX_HEADER_SIZE + TRX_CRC_SIZE);
 		return false;
 	}
 	if (rx[1] > TRX_MAX_PAYLOAD_SIZE) {
 		TRXLOG(TRXLOG_ERROR,
 		       "rx header declares payload length %u > max %d (bus noise, or TRX not "
 		       "driving MISO)",
-		       (unsigned)rx[1], TRX_MAX_PAYLOAD_SIZE);
+		       (unsigned int)rx[1], TRX_MAX_PAYLOAD_SIZE);
 		trx_spi_log_hex(TRXLOG_ERROR, "bad rx block", rx, rx_len);
 		return false;
 	}
 	real_len = (uint16_t)(TRX_HEADER_SIZE + rx[1] + TRX_CRC_SIZE);
 	if (real_len > rx_len) {
 		TRXLOG(TRXLOG_ERROR, "rx block truncated: header says %u bytes, only %u clocked",
-		       (unsigned)real_len, (unsigned)rx_len);
+		       (unsigned int)real_len, (unsigned int)rx_len);
 		trx_spi_log_hex(TRXLOG_ERROR, "truncated rx block", rx, rx_len);
 		return false;
 	}
@@ -88,7 +89,7 @@ static bool parse_response(const uint8_t *rx, uint16_t rx_len, struct resp_info 
 		TRXLOG(TRXLOG_ERROR,
 		       "rx CRC error: calc 0x%04X, wire 0x%04X (len %u). Check wiring, clock "
 		       "speed, chip ready",
-		       (unsigned)crc_calc, (unsigned)crc_wire, (unsigned)real_len);
+		       (unsigned int)crc_calc, (unsigned int)crc_wire, (unsigned int)real_len);
 		trx_spi_log_hex(TRXLOG_ERROR, "rx block with bad CRC", rx, real_len);
 		return false;
 	}
@@ -103,9 +104,9 @@ static bool parse_response(const uint8_t *rx, uint16_t rx_len, struct resp_info 
 	TRXLOG(TRXLOG_DEBUG,
 	       "rx hdr: free=%u error=%d data_rdy=%d chip_rdy=%d len=%u tid_tx=%u tid_ack=%u "
 	       "status=0x%02X",
-	       (unsigned)info->free_blocks, info->error, info->data_ready, info->chip_ready,
-	       (unsigned)info->payload_len, (unsigned)info->tid_tx, (unsigned)info->tid_ack,
-	       (unsigned)info->status);
+	       (unsigned int)info->free_blocks, info->error, info->data_ready, info->chip_ready,
+	       (unsigned int)info->payload_len, (unsigned int)info->tid_tx,
+	       (unsigned int)info->tid_ack, (unsigned int)info->status);
 	return true;
 }
 
@@ -141,7 +142,7 @@ static int do_transfer(struct trx_spi_core *c, const uint8_t *tx, uint16_t tx_le
 	int ret;
 
 	if (len > TRX_SPIBLOCK_SIZE) {
-		TRXLOG(TRXLOG_ERROR, "transfer length %u exceeds block size %d", (unsigned)len,
+		TRXLOG(TRXLOG_ERROR, "transfer length %u exceeds block size %d", (unsigned int)len,
 		       TRX_SPIBLOCK_SIZE);
 		return TRXSPI_ERR_IO;
 	}
@@ -167,7 +168,7 @@ static int do_transfer(struct trx_spi_core *c, const uint8_t *tx, uint16_t tx_le
 		TRXLOG(TRXLOG_WARN,
 		       "slow SPI transfer: %llu us for %u bytes (limit %d us): USB/scheduling "
 		       "latency?",
-		       (unsigned long long)dt, (unsigned)len, TRX_SLOW_XFER_US);
+		       (unsigned long long)dt, (unsigned int)len, TRX_SLOW_XFER_US);
 	}
 	/* The TRX recovers its RX CRC engine after every CS deassert */
 	c->ops.delay_us(c->ctx, TRX_CS_REASSERT_GUARD_US);
@@ -175,11 +176,11 @@ static int do_transfer(struct trx_spi_core *c, const uint8_t *tx, uint16_t tx_le
 		c->io_errors++;
 		TRXLOG(TRXLOG_ERROR,
 		       "SPI transfer of %u bytes failed (bus/USB error) after %llu us",
-		       (unsigned)len, (unsigned long long)dt);
+		       (unsigned int)len, (unsigned long long)dt);
 		return TRXSPI_ERR_IO;
 	}
-	TRXLOG(TRXLOG_DEBUG, "SPI xfer %u bytes (tx %u) in %llu us", (unsigned)len,
-	       (unsigned)tx_len, (unsigned long long)dt);
+	TRXLOG(TRXLOG_DEBUG, "SPI xfer %u bytes (tx %u) in %llu us", (unsigned int)len,
+	       (unsigned int)tx_len, (unsigned long long)dt);
 	trx_spi_log_hex(TRXLOG_TRACE, "SPI MISO", rx_buf, len);
 	memcpy(rx, rx_buf, len);
 	*rx_len = len;
@@ -190,6 +191,7 @@ static int do_transfer(struct trx_spi_core *c, const uint8_t *tx, uint16_t tx_le
 static int extend_read(struct trx_spi_core *c, uint8_t *rx, uint16_t *rx_len)
 {
 	uint16_t full;
+
 	if (*rx_len < TRX_HEADER_SIZE) {
 		return TRXSPI_ERR_IO;
 	}
@@ -198,7 +200,7 @@ static int extend_read(struct trx_spi_core *c, uint8_t *rx, uint16_t *rx_len)
 		TRXLOG(TRXLOG_ERROR,
 		       "probe read: payload length %u > max %d (header %02X %02X %02X %02X): bus "
 		       "noise or TRX idle",
-		       (unsigned)rx[1], TRX_MAX_PAYLOAD_SIZE, rx[0], rx[1], rx[2], rx[3]);
+		       (unsigned int)rx[1], TRX_MAX_PAYLOAD_SIZE, rx[0], rx[1], rx[2], rx[3]);
 		return TRXSPI_ERR_CRC;
 	}
 	full = (uint16_t)(TRX_HEADER_SIZE + rx[1] + TRX_CRC_SIZE);
@@ -206,7 +208,7 @@ static int extend_read(struct trx_spi_core *c, uint8_t *rx, uint16_t *rx_len)
 		/* Reopen CS and clock the whole block again (as the tested master does) */
 		TRXLOG(TRXLOG_DEBUG,
 		       "probe read shows payload %u: re-reading full block of %u bytes",
-		       (unsigned)rx[1], (unsigned)full);
+		       (unsigned int)rx[1], (unsigned int)full);
 		memcpy(c->last_probe, rx, sizeof(c->last_probe));
 		return do_transfer(c, NULL, 0, full, rx, rx_len);
 	}
@@ -214,7 +216,8 @@ static int extend_read(struct trx_spi_core *c, uint8_t *rx, uint16_t *rx_len)
 }
 
 /* Reads one response block: in one CS cycle of the block's own length where the
- * backend can do that, otherwise as a whole 128-byte block. */
+ * backend can do that, otherwise as a whole 128-byte block.
+ */
 static int read_response(struct trx_spi_core *c, uint8_t *rx, uint16_t *rx_len)
 {
 	uint16_t got = 0;
@@ -259,7 +262,7 @@ static void note_response(struct trx_spi_core *c, const struct resp_info *info)
 		c->low_free_blocks++;
 		TRXLOG(TRXLOG_WARN,
 		       "TRX reports only %u free SPI blocks (need >= %d): it is falling behind",
-		       (unsigned)info->free_blocks, TRX_MIN_FREE_BLOCKS);
+		       (unsigned int)info->free_blocks, TRX_MIN_FREE_BLOCKS);
 	}
 	c->free_blocks = info->free_blocks;
 	c->trx_error = info->error;
@@ -284,13 +287,14 @@ static uint8_t tid_next(uint8_t tid)
  * TID_UNEXPECTED is special: the TRX has already executed the request that carried the
  * wrong TID (Transport.c runs the request, then update_tid_ack() complains) and it keeps
  * expecting tid_ok. So the host adopts tid_ok for its next request and must NOT send the
- * request again. */
+ * request again.
+ */
 static int note_error_block(struct trx_spi_core *c, const uint8_t *e, uint8_t len)
 {
 	c->trx_errors++;
 	if (len < 4 || e[1] != TRX_REQ_TRANSPORT_ERROR) {
-		TRXLOG(TRXLOG_WARN, "TRX error block of %u bytes, request type %u", (unsigned)len,
-		       (len >= 2) ? (unsigned)e[1] : 0U);
+		TRXLOG(TRXLOG_WARN, "TRX error block of %u bytes, request type %u",
+		       (unsigned int)len, (len >= 2) ? (unsigned int)e[1] : 0U);
 		return -1;
 	}
 	if (e[3] == TRX_TRANSPORT_ERROR_TID_UNEXPECTED && (e[2] & 0x0FU) != 0U) {
@@ -301,11 +305,11 @@ static int note_error_block(struct trx_spi_core *c, const uint8_t *e, uint8_t le
 		TRXLOG(TRXLOG_WARN,
 		       "TID_UNEXPECTED: TRX got tid %u but expects %u; adopting %u (normal once "
 		       "after a host restart)",
-		       (unsigned)c->tid_rejected, (unsigned)c->tid_expected,
-		       (unsigned)c->tid_expected);
+		       (unsigned int)c->tid_rejected, (unsigned int)c->tid_expected,
+		       (unsigned int)c->tid_expected);
 	} else {
 		TRXLOG(TRXLOG_WARN, "TRX transport error %u (0=CRC 1=RX alloc 2=TX alloc 3=TID)",
-		       (unsigned)e[3]);
+		       (unsigned int)e[3]);
 	}
 	return (int)e[3];
 }
@@ -317,7 +321,8 @@ static int note_error_block(struct trx_spi_core *c, const uint8_t *e, uint8_t le
  * A LastStatus with this TID but another request type belongs to the request that
  * settle() is asking about (the probe reuses its TID): it is kept in c->late_status.
  * On XCHG_OK *status points at the LastStatus request inside rx.
- * Returns XCHG_* or a negative TRXSPI_ERR_* for a bus failure. */
+ * Returns XCHG_* or a negative TRXSPI_ERR_* for a bus failure.
+ */
 static int exchange(struct trx_spi_core *c, const uint8_t *payload, uint8_t len, uint8_t req,
 		    uint8_t tid_tx, uint32_t wait_ms, uint8_t *rx, struct resp_info *info,
 		    const uint8_t **status)
@@ -353,12 +358,14 @@ static int exchange(struct trx_spi_core *c, const uint8_t *payload, uint8_t len,
 	c->last_tid_sent = tid_tx;
 
 	TRXLOG(TRXLOG_DEBUG, "tx request #%u: %u bytes (padded %u), tid_tx=%u tid_ack=%u, type %u",
-	       (unsigned)c->requests, (unsigned)len, (unsigned)padded, (unsigned)tid_tx,
-	       (unsigned)c->trx_tid_rx, (len >= 2) ? (unsigned)payload[1] : 0U);
+	       (unsigned int)c->requests, (unsigned int)len, (unsigned int)padded,
+	       (unsigned int)tid_tx, (unsigned int)c->trx_tid_rx,
+	       (len >= 2) ? (unsigned int)payload[1] : 0U);
 	trx_spi_log_hex(TRXLOG_TRACE, "tx block", tx, total);
 
 	/* Full duplex: this transfer's MISO half may already carry an earlier
-	 * response block, which must go through the same handling as any other. */
+	 * response block, which must go through the same handling as any other.
+	 */
 	ret = do_transfer(c, tx, total, TRX_READ_PROBE_LEN, rx, &rx_actual);
 	if (ret < 0) {
 		return ret;
@@ -417,8 +424,9 @@ listen:
 			TRXLOG(TRXLOG_ERROR,
 			       "request #%u: response failed validation (crc_errors=%u, last "
 			       "probe %02X %02X %02X %02X)",
-			       (unsigned)c->requests, (unsigned)c->crc_errors, c->last_probe[0],
-			       c->last_probe[1], c->last_probe[2], c->last_probe[3]);
+			       (unsigned int)c->requests, (unsigned int)c->crc_errors,
+			       c->last_probe[0], c->last_probe[1], c->last_probe[2],
+			       c->last_probe[3]);
 			return XCHG_UNCERTAIN;
 		}
 		note_response(c, info);
@@ -431,11 +439,13 @@ listen:
 			/* TID or allocation error: the request itself was queued and executed,
 			 * its LastStatus follows. A CRC error with another TID is a late one
 			 * for an earlier request, or the TID itself was damaged: then no
-			 * LastStatus comes and settle() finds out. */
+			 * LastStatus comes and settle() finds out.
+			 */
 			continue;
 		}
 		/* A block is a list of 4-byte aligned requests: the LastStatus is normally
-		 * alone, but nothing stops the TRX from packing it with stream data. */
+		 * alone, but nothing stops the TRX from packing it with stream data.
+		 */
 		{
 			const uint8_t *p = &rx[TRX_HEADER_SIZE];
 			uint16_t off = 0;
@@ -458,7 +468,8 @@ listen:
 					c->stale_status++;
 					TRXLOG(TRXLOG_WARN,
 					       "stale LastStatus (tid %u, waiting for %u) dropped",
-					       (unsigned)(p[off + 3U] & 0x0FU), (unsigned)tid_tx);
+					       (unsigned int)(p[off + 3U] & 0x0FU),
+					       (unsigned int)tid_tx);
 				}
 				off = (uint16_t)((off + p[off] + 3U) & ~3U);
 			}
@@ -488,8 +499,9 @@ listen:
 	TRXLOG(TRXLOG_WARN,
 	       "no LastStatus (type %u, tid %u) for request #%u within %u ms / %d blocks "
 	       "(last tid_rx=%u free=%u)",
-	       (unsigned)req, (unsigned)tid_tx, (unsigned)c->requests, (unsigned)wait_ms, drain,
-	       (unsigned)c->trx_tid_rx, (unsigned)c->free_blocks);
+	       (unsigned int)req, (unsigned int)tid_tx, (unsigned int)c->requests,
+	       (unsigned int)wait_ms, drain, (unsigned int)c->trx_tid_rx,
+	       (unsigned int)c->free_blocks);
 	return XCHG_UNCERTAIN;
 }
 
@@ -497,7 +509,8 @@ listen:
  * `tid`? A harmless request (UTIL_TIME) is sent with the same TID. If the TRX takes it
  * silently, the first one never arrived (returns 0). If the TRX answers TID_UNEXPECTED and
  * expects tid+1, the first one was executed (returns 1). Negative: could not find out, also
- * when an earlier probe got no answer: that probe may be what used up the TID. */
+ * when an earlier probe got no answer: that probe may be what used up the TID.
+ */
 static int settle(struct trx_spi_core *c, uint8_t tid)
 {
 	static const uint8_t probe[2] = {2U, TRX_REQ_UTIL_TIME};
@@ -530,7 +543,8 @@ static int settle(struct trx_spi_core *c, uint8_t tid)
 			return (probe_lost && !c->late_valid) ? TRXSPI_ERR_TIMEOUT : 1;
 		}
 		/* TIDs were out of step for another reason; host_tid_tx is adopted, and the
-		 * request is treated as not delivered */
+		 * request is treated as not delivered
+		 */
 		return 0;
 	}
 	return TRXSPI_ERR_TIMEOUT;
@@ -542,8 +556,8 @@ int trx_spi_core_send_command(struct trx_spi_core *c, const uint8_t *payload, ui
 	int attempt;
 
 	if (len > TRX_MAX_PAYLOAD_SIZE) {
-		TRXLOG(TRXLOG_ERROR, "command of %u bytes exceeds max payload %d", (unsigned)len,
-		       TRX_MAX_PAYLOAD_SIZE);
+		TRXLOG(TRXLOG_ERROR, "command of %u bytes exceeds max payload %d",
+		       (unsigned int)len, TRX_MAX_PAYLOAD_SIZE);
 		return TRXSPI_ERR_IO;
 	}
 	c->requests++;
@@ -574,8 +588,10 @@ int trx_spi_core_send_command(struct trx_spi_core *c, const uint8_t *payload, ui
 		c->transport_retries++;
 		if (r == XCHG_REJECTED) {
 			/* Dropped by the TRX before execution: same TID again */
-			TRXLOG(TRXLOG_WARN, "request #%u hit a CRC error at the TRX (attempt %d): "
-			       "sending it again", (unsigned)c->requests, attempt + 1);
+			TRXLOG(TRXLOG_WARN,
+			       "request #%u hit a CRC error at the TRX (attempt %d): sending it "
+			       "again",
+			       (unsigned int)c->requests, attempt + 1);
 			c->host_tid_tx = tid_tx;
 			c->ops.delay_us(c->ctx, 1000U * (uint32_t)(attempt + 1));
 			continue;
@@ -584,33 +600,35 @@ int trx_spi_core_send_command(struct trx_spi_core *c, const uint8_t *payload, ui
 		r = settle(c, tid_tx);
 		if (r < 0) {
 			TRXLOG(TRXLOG_ERROR, "request #%u: no verdict and the TRX does not answer",
-			       (unsigned)c->requests);
+			       (unsigned int)c->requests);
 			return r;
 		}
 		if (r == 1) {
 			/* Executed. Its LastStatus is either late (already seen while
-			 * settling, or still to come) or was lost on the bus. */
+			 * settling, or still to come) or was lost on the bus.
+			 */
 			uint8_t late[4];
 
-			if (!c->late_valid &&
-			    exchange(c, NULL, 0, req, tid_tx, TRX_INT_TIMEOUT_MS, rx, &info,
-				     &st) == XCHG_OK) {
+			if (!c->late_valid && exchange(c, NULL, 0, req, tid_tx, TRX_INT_TIMEOUT_MS,
+						       rx, &info, &st) == XCHG_OK) {
 				memcpy(c->late_status, st, 4U);
 				c->late_valid = true;
 			}
 			if (c->late_valid) {
 				c->late_status_n++;
 				memcpy(late, c->late_status, 4U);
-				TRXLOG(TRXLOG_WARN, "request #%u was executed, its LastStatus "
-				       "came late", (unsigned)c->requests);
+				TRXLOG(TRXLOG_WARN,
+				       "request #%u was executed, its LastStatus came late",
+				       (unsigned int)c->requests);
 			} else {
 				c->lost_status++;
 				late[0] = 4U;
 				late[1] = TRX_REQ_LAST_STATUS;
 				late[2] = req;
 				late[3] = (uint8_t)(tid_tx & 0x0FU);
-				TRXLOG(TRXLOG_WARN, "request #%u was executed, its LastStatus "
-				       "was lost", (unsigned)c->requests);
+				TRXLOG(TRXLOG_WARN,
+				       "request #%u was executed, its LastStatus was lost",
+				       (unsigned int)c->requests);
 			}
 			c->late_valid = false;
 			if (out != NULL && out_len != NULL) {
@@ -620,10 +638,11 @@ int trx_spi_core_send_command(struct trx_spi_core *c, const uint8_t *payload, ui
 			c->last_tid_sent = tid_tx;
 			return TRXSPI_OK;
 		}
-		TRXLOG(TRXLOG_WARN, "request #%u did not reach the TRX (attempt %d): sending it "
-		       "again", (unsigned)c->requests, attempt + 1);
+		TRXLOG(TRXLOG_WARN,
+		       "request #%u did not reach the TRX (attempt %d): sending it again",
+		       (unsigned int)c->requests, attempt + 1);
 	}
-	TRXLOG(TRXLOG_ERROR, "request #%u failed after %d attempts", (unsigned)c->requests,
+	TRXLOG(TRXLOG_ERROR, "request #%u failed after %d attempts", (unsigned int)c->requests,
 	       TRX_SEND_COMMAND_MAX_ATTEMPTS);
 	return TRXSPI_ERR_DEVICE;
 }
@@ -634,26 +653,26 @@ void trx_spi_core_log_stats(const struct trx_spi_core *c, int level)
 	TRXLOG(level,
 	       "core stats: requests=%u xfers=%llu bytes=%llu avg=%llu us max=%llu us slow=%u "
 	       "status_wait_max=%u us",
-	       (unsigned)c->requests, (unsigned long long)c->xfers,
+	       (unsigned int)c->requests, (unsigned long long)c->xfers,
 	       (unsigned long long)c->xfer_bytes,
 	       (unsigned long long)(c->xfers ? c->xfer_us_total / c->xfers : 0ULL),
-	       (unsigned long long)c->xfer_us_max, (unsigned)c->slow_xfers,
-	       (unsigned)c->status_wait_us_max);
+	       (unsigned long long)c->xfer_us_max, (unsigned int)c->slow_xfers,
+	       (unsigned int)c->status_wait_us_max);
 	TRXLOG(level, "core prof: xchg_n=%u xchg_us=%llu int_wait_us=%llu xfer_us=%llu",
-	       (unsigned)c->prof_xchg_n, (unsigned long long)c->prof_xchg_us,
+	       (unsigned int)c->prof_xchg_n, (unsigned long long)c->prof_xchg_us,
 	       (unsigned long long)c->prof_int_wait_us, (unsigned long long)c->xfer_us_total);
-	TRXLOG(level, "core hist: %u %u %u %u %u %u %u", (unsigned)c->prof_wait_hist[0],
-	       (unsigned)c->prof_wait_hist[1], (unsigned)c->prof_wait_hist[2],
-	       (unsigned)c->prof_wait_hist[3], (unsigned)c->prof_wait_hist[4],
-	       (unsigned)c->prof_wait_hist[5], (unsigned)c->prof_wait_hist[6]);
+	TRXLOG(level, "core hist: %u %u %u %u %u %u %u", (unsigned int)c->prof_wait_hist[0],
+	       (unsigned int)c->prof_wait_hist[1], (unsigned int)c->prof_wait_hist[2],
+	       (unsigned int)c->prof_wait_hist[3], (unsigned int)c->prof_wait_hist[4],
+	       (unsigned int)c->prof_wait_hist[5], (unsigned int)c->prof_wait_hist[6]);
 	TRXLOG(level,
 	       "core errors: crc=%u timeout=%u io=%u trx_err=%u tid_resync=%u low_free=%u "
 	       "retry=%u lost_status=%u late_status=%u stale_status=%u | side_blocks=%u",
-	       (unsigned)c->crc_errors, (unsigned)c->timeouts, (unsigned)c->io_errors,
-	       (unsigned)c->trx_errors, (unsigned)c->tid_resyncs, (unsigned)c->low_free_blocks,
-	       (unsigned)c->transport_retries, (unsigned)c->lost_status,
-	       (unsigned)c->late_status_n, (unsigned)c->stale_status,
-	       (unsigned)c->unexpected_blocks);
+	       (unsigned int)c->crc_errors, (unsigned int)c->timeouts, (unsigned int)c->io_errors,
+	       (unsigned int)c->trx_errors, (unsigned int)c->tid_resyncs,
+	       (unsigned int)c->low_free_blocks, (unsigned int)c->transport_retries,
+	       (unsigned int)c->lost_status, (unsigned int)c->late_status_n,
+	       (unsigned int)c->stale_status, (unsigned int)c->unexpected_blocks);
 }
 
 int trx_spi_core_read_block(struct trx_spi_core *c, uint8_t *out, uint16_t *out_len)
@@ -672,7 +691,7 @@ int trx_spi_core_read_block(struct trx_spi_core *c, uint8_t *out, uint16_t *out_
 		TRXLOG(TRXLOG_ERROR,
 		       "async read: response failed validation (crc_errors=%u, last probe %02X "
 		       "%02X %02X %02X)",
-		       (unsigned)c->crc_errors, c->last_probe[0], c->last_probe[1],
+		       (unsigned int)c->crc_errors, c->last_probe[0], c->last_probe[1],
 		       c->last_probe[2], c->last_probe[3]);
 		return TRXSPI_ERR_CRC;
 	}
@@ -684,7 +703,8 @@ int trx_spi_core_read_block(struct trx_spi_core *c, uint8_t *out, uint16_t *out_
 		return TRXSPI_OK;
 	}
 	TRXLOG(TRXLOG_DEBUG, "async read: %u payload bytes (tid_tx=%u free=%u)",
-	       (unsigned)info.payload_len, (unsigned)info.tid_tx, (unsigned)info.free_blocks);
+	       (unsigned int)info.payload_len, (unsigned int)info.tid_tx,
+	       (unsigned int)info.free_blocks);
 	if (info.payload_len > 0) {
 		memcpy(out, &rx[TRX_HEADER_SIZE], info.payload_len);
 	}

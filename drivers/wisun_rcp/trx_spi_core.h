@@ -1,23 +1,19 @@
-/******************************************************************************
- @file trx_spi_core.h
-
- @brief Hardware independent TRX SPI master protocol core (framing, CRC,
-	transaction IDs, request/response handling).
-
- Wire format (the same as in the RCP firmware):
-
-   Host -> TRX : [byte0=0][len][tid_tx:4 | tid_ack:4 (low nibble = tid_tx)][0]
-		 [payload (len bytes, padded to a 4-byte multiple)][crc16 MSB first]
-   TRX -> Host : [free:4|res|error|data_rdy_n|chip_rdy_n][len][tid_tx|tid_ack][status]
-		 [payload][crc16 MSB first]
-   CRC16-CCITT-FALSE (poly 0x1021, init 0xFFFF) over header + payload.
-
- The core does no I/O itself: all bus access goes through trx_spi_ops, so the
- same code runs against the real spidev/GPIO layer (linux_spi.c) and against
- a fake TRX in the PC unit test (test/spi/test_spi_link.c).
-
- This file is not thread safe: the caller serializes calls.
- *****************************************************************************/
+/*
+ * Copyright (c) 2026 Texas Instruments Incorporated
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Hardware independent TRX SPI master protocol core: framing, CRC, transaction IDs, requests.
+ *
+ * Wire format (the same as in the RCP firmware):
+ *
+ *   Host -> TRX : [byte0=0][len][tid_tx:4 | tid_ack:4 (low nibble = tid_tx)][0]
+ *                 [payload (len bytes, padded to a 4-byte multiple)][crc16 MSB first]
+ *   TRX -> Host : [free:4|res|error|data_rdy_n|chip_rdy_n][len][tid_tx|tid_ack][status]
+ *                 [payload][crc16 MSB first]
+ *   CRC16-CCITT-FALSE (poly 0x1021, init 0xFFFF) over header + payload.
+ *
+ * All bus access goes through trx_spi_ops. Not thread safe: the caller serializes calls.
+ */
 #if !defined(TRX_SPI_CORE_H)
 #define TRX_SPI_CORE_H
 
@@ -44,7 +40,8 @@ extern "C" {
  */
 #define TRX_READ_PROBE_LEN       TRX_SPIBLOCK_SIZE
 /* First part of a read done with ops.read_block: header, a lone LastStatus and the CRC
- * (4 + 4 + 2 bytes) fit, so the status of a request costs 12 bytes instead of 128. */
+ * (4 + 4 + 2 bytes) fit, so the status of a request costs 12 bytes instead of 128.
+ */
 #define TRX_READ_HEAD_LEN        12
 /* How long a request waits for its LastStatus before the host stops waiting and asks the
  * TRX whether the request arrived (settle() in trx_spi_core.c). The TRX builds the
@@ -53,12 +50,14 @@ extern "C" {
  * that was lost on the bus is never answered, and until the host notices, it holds the bus
  * lock while received frames pile up: with a wait of 1 s, one lost request in fifty cost a
  * quarter of all pings. A wait that is too short is harmless: settle() finds out that the
- * request was executed and its late LastStatus is still used. */
+ * request was executed and its late LastStatus is still used.
+ */
 #define TRX_STATUS_WAIT_MS       100
 /* Upper bound of response blocks read in that time */
 #define TRX_RESPONSE_DRAIN_MAX   64
 /* How long the host waits for the TRX to answer at all (INT asserted): the probe of
- * settle(), and a LastStatus that the TRX sends late (after a radio setup) */
+ * settle(), and a LastStatus that the TRX sends late (after a radio setup)
+ */
 #define TRX_INT_TIMEOUT_MS       1000
 /* A single SPI transfer slower than this is reported (USB/scheduling problem) */
 #define TRX_SLOW_XFER_US         20000
@@ -140,7 +139,7 @@ struct trx_spi_core {
 	uint64_t prof_xchg_us;       /* PROF: summed request-to-LastStatus time */
 	uint64_t prof_int_wait_us;   /* PROF: summed wait for INT inside an exchange */
 	uint32_t prof_xchg_n;
-	uint32_t prof_wait_hist[7]; /* PROF: INT wait <200, <400, <800, <1600, <3200, <6400, more (us) */
+	uint32_t prof_wait_hist[7]; /* PROF: INT wait <200, <400, <800 ... <6400, more (us) */
 	uint8_t late_status[4];     /* LastStatus of the request being settled, see settle() */
 	bool late_valid;
 	uint8_t tid_expected;       /* from the last TID_UNEXPECTED error block (0 = none) */

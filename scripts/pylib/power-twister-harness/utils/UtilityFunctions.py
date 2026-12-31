@@ -69,7 +69,9 @@ def convert_to_scientific_notation(time: int, unit: str) -> str:
         raise ValueError("Invalid unit. Use 'us', 'ms', or 's'.")
 
 
-def current_RMS(data, trim=100, num_peaks=1, peak_height=0.008, peak_distance=40, padding=40):
+def current_RMS(
+    data, trim=100, num_peaks=1, peak_height=0.008, peak_distance=40, padding=40, smooth_window=1
+):
     """
     Function to process a given data array, find peaks, split data into chunks,
     and then compute the Root Mean Square (RMS) value for each chunk. The function
@@ -89,6 +91,10 @@ def current_RMS(data, trim=100, num_peaks=1, peak_height=0.008, peak_distance=40
     consecutive peaks (default is 40).
     - padding (int): The padding to add around the detected peaks when
     chunking the data (default is 40).
+    - smooth_window (int): Odd number of samples of a median filter applied
+    to the data before looking for peaks, so that events shorter than half the
+    window are not taken as peaks. The RMS is still calculated from the
+    unfiltered data (default is 1, no filtering).
 
     Returns:
     - rms_values (list): A list of RMS values calculated
@@ -106,8 +112,12 @@ def current_RMS(data, trim=100, num_peaks=1, peak_height=0.008, peak_distance=40
     # Convert the data to a list of floats for consistency
     data = [float(x) for x in data]
 
+    if smooth_window % 2 == 0:
+        raise ValueError(f"smooth_window must be odd, got {smooth_window}.")
+
     # Find the peaks in the data using the `find_peaks` function
-    peaks = signal.find_peaks(data, distance=peak_distance, height=peak_height)[0]
+    smoothed = signal.medfilt(data, smooth_window) if smooth_window > 1 else data
+    peaks = signal.find_peaks(smoothed, distance=peak_distance, height=peak_height)[0]
 
     # Check if we have enough peaks, otherwise raise an exception
     if len(peaks) < num_peaks:

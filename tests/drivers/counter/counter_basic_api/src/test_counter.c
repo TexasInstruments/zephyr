@@ -202,6 +202,9 @@ static const struct device *const devices[] = {
 #ifdef CONFIG_COUNTER_MSPM0_TIMER
 	DEVS_FOR_DT_COMPAT(ti_mspm0_timer_counter)
 #endif
+#ifdef CONFIG_COUNTER_CC13XX_CC26XX_TIMER
+	DEVS_FOR_DT_COMPAT(ti_cc13xx_cc26xx_timer_counter)
+#endif
 #ifdef CONFIG_COUNTER_CC23X0_RTC
 	DEVS_FOR_DT_COMPAT(ti_cc23x0_rtc)
 #endif
@@ -1181,6 +1184,11 @@ static bool reliable_cancel_capable(const struct device *dev)
 	}
 #endif
 #ifdef CONFIG_COUNTER_MSPM0_TIMER
+	if (single_channel_alarm_capable(dev)) {
+		return true;
+	}
+#endif
+#ifdef CONFIG_COUNTER_CC13XX_CC26XX_TIMER
 	if (single_channel_alarm_capable(dev)) {
 		return true;
 	}

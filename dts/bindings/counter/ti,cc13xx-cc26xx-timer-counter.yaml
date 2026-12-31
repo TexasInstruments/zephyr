@@ -1,0 +1,21 @@
+# Copyright (c) 2026 Texas Instruments Incorporated
+# SPDX-License-Identifier: Apache-2.0
+
+description: |
+  TI SimpleLink CC13xx/CC26xx GPT timer counter
+
+  The counter uses the whole GPT instance (32-bit, up-counting, periodic mode),
+  therefore it is mutually exclusive with the PWM node of the same GPT. Enable
+  the timer and counter nodes to use it:
+
+    &gpt0 {
+      status = "okay";
+    };
+
+    &counter0 {
+      status = "okay";
+    };
+
+compatible: "ti,cc13xx-cc26xx-timer-counter"
+
+include: base.yaml

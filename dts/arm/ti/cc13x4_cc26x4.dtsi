@@ -125,6 +125,58 @@
 			status = "disabled";
 		};
 
+		gpt0: timer@40010000 {
+			compatible = "ti,cc13xx-cc26xx-timer";
+			reg = <0x40010000 0x1000>;
+			interrupts = <15 0>, <16 0>;
+			interrupt-names = "gpt0a", "gpt0b";
+			status = "disabled";
+
+			counter0: counter {
+				compatible = "ti,cc13xx-cc26xx-timer-counter";
+				status = "disabled";
+			};
+		};
+
+		gpt1: timer@40011000 {
+			compatible = "ti,cc13xx-cc26xx-timer";
+			reg = <0x40011000 0x1000>;
+			interrupts = <17 0>, <18 0>;
+			interrupt-names = "gpt1a", "gpt1b";
+			status = "disabled";
+
+			counter1: counter {
+				compatible = "ti,cc13xx-cc26xx-timer-counter";
+				status = "disabled";
+			};
+		};
+
+		gpt2: timer@40012000 {
+			compatible = "ti,cc13xx-cc26xx-timer";
+			reg = <0x40012000 0x1000>;
+			interrupts = <19 0>, <20 0>;
+			interrupt-names = "gpt2a", "gpt2b";
+			status = "disabled";
+
+			counter2: counter {
+				compatible = "ti,cc13xx-cc26xx-timer-counter";
+				status = "disabled";
+			};
+		};
+
+		gpt3: timer@40013000 {
+			compatible = "ti,cc13xx-cc26xx-timer";
+			reg = <0x40013000 0x1000>;
+			interrupts = <21 0>, <22 0>;
+			interrupt-names = "gpt3a", "gpt3b";
+			status = "disabled";
+
+			counter3: counter {
+				compatible = "ti,cc13xx-cc26xx-timer-counter";
+				status = "disabled";
+			};
+		};
+
 		rtc: rtc@58092000 {
 			compatible = "ti,cc13xx-cc26xx-rtc-timer";
 			reg = <0x58092000 0x1000>;

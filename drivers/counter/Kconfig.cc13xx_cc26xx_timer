@@ -1,0 +1,9 @@
+# Copyright (c) 2026 Texas Instruments Incorporated
+# SPDX-License-Identifier: Apache-2.0
+
+config COUNTER_CC13XX_CC26XX_TIMER
+	bool "TI SimpleLink CC13xx/CC26xx GPT timer counter driver"
+	default y
+	depends on DT_HAS_TI_CC13XX_CC26XX_TIMER_COUNTER_ENABLED
+	help
+	  Enables TI SimpleLink CC13xx/CC26xx GPT timer counter driver.

@@ -1,0 +1,5 @@
+tests:
+  drivers.wisun_rcp.build:
+    tags: wisun
+    build_only: true
+    platform_allow: lp_mspm0g3519

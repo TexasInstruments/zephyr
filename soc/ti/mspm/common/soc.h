@@ -15,7 +15,7 @@
 
 #include <cmsis_core_m_defaults.h>
 
-void msp_delay_peripheral_startup(void);
+#include "soc_peripheral_delay.h"
 
 #if defined(CONFIG_SOC_SERIES_MSPM33C)
 #include "ti_gsc/soc_gsc.h"

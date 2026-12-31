@@ -9,6 +9,12 @@
 #include <errno.h>
 #include <zephyr/device.h>
 #include <zephyr/sys/util.h>
+#include <zephyr/arch/cpu.h>
+
+#define UNICOMM_PWREN  0x800U
+#define UNICOMM_RSTCTL 0x804U
+#define UNICOMM_STAT   0x814U
+#define UNICOMM_IPMODE 0x1100U
 
 #define RSTCTL_KEY_UNLOCK       0xB1000000U
 #define RSTCTL_STICKY_BIT_CLEAR 0x00000002U
@@ -18,17 +24,6 @@
 #define PWREN_DISABLE 0x00000000U
 #define PWREN_KEY     0x26000000U
 
-typedef struct {
-	uint32_t RESERVED0[512];
-	volatile uint32_t pwren;
-	volatile uint32_t rstctl;
-	volatile uint32_t clkcfg;
-	uint32_t RESERVED1[2];
-	volatile uint32_t stat;
-	uint32_t RESERVED2[570];
-	volatile uint32_t ipmode;
-} UNICOMM_Regs_t;
-
 enum IPMode {
 	IPMODE_UART,
 	IPMODE_SPI,
@@ -37,7 +32,7 @@ enum IPMode {
 };
 
 struct ti_unicomm_config {
-	void *inst_base;
+	mem_addr_t inst_base;
 	bool fixed_mode;
 };
 
@@ -45,28 +40,17 @@ struct ti_unicomm_data {
 	enum IPMode ip_mode;
 };
 
-/*
- * Per TRM Section 2.2.7 / SDK DL_SPI_enablePower: after writing PWREN, poll
- * until the enable bit reads back before accessing any other peripheral
- * registers (including IPMODE). A fixed cycle delay is insufficient at high
- * CPU frequencies.
- */
 static int ti_unicomm_init(const struct device *dev)
 {
 	const struct ti_unicomm_config *cfg = dev->config;
 	const struct ti_unicomm_data *data = dev->data;
 
-	volatile UNICOMM_Regs_t *unicomm = (UNICOMM_Regs_t *)cfg->inst_base;
-
-	/* Reset and enable power; poll until PWREN.ENABLE reads back before
-	 * accessing IPMODE (matches SDK DL_SPI_enablePower behaviour)
-	 */
-	unicomm->rstctl = RSTCTL_KEY_UNLOCK | RSTCTL_STICKY_BIT_CLEAR | RSTCTL_ASSERT_RESET;
-	unicomm->pwren = PWREN_KEY | PWREN_ENABLE;
-	while ((unicomm->pwren & PWREN_ENABLE) == 0) {
-	}
+	sys_write32(RSTCTL_KEY_UNLOCK | RSTCTL_STICKY_BIT_CLEAR | RSTCTL_ASSERT_RESET,
+		    cfg->inst_base + UNICOMM_RSTCTL);
+	sys_write32(PWREN_KEY | PWREN_ENABLE, cfg->inst_base + UNICOMM_PWREN);
+	msp_delay_peripheral_startup();
 	if (!cfg->fixed_mode) {
-		unicomm->ipmode = data->ip_mode;
+		sys_write32(data->ip_mode, cfg->inst_base + UNICOMM_IPMODE);
 	}
 
 	return 0;
@@ -78,7 +62,7 @@ static int ti_unicomm_init(const struct device *dev)
  * default to I2CC; the i2c driver switches to I2CT in target_register().
  */
 #define TI_UNICOMM_CHILD_IPMODE_UART(node_id)                                                      \
-	COND_CODE_1(DT_NODE_HAS_COMPAT(node_id, ti_mspm0_uart), (IPMODE_UART), ())
+	COND_CODE_1(DT_NODE_HAS_COMPAT(node_id, ti_unicomm_uart), (IPMODE_UART), ())
 
 #define TI_UNICOMM_CHILD_IPMODE_I2C(node_id)                                                       \
 	COND_CODE_1(DT_NODE_HAS_COMPAT(node_id, ti_unicomm_i2c), (IPMODE_I2CC), ())
@@ -88,7 +72,7 @@ static int ti_unicomm_init(const struct device *dev)
 
 #define TI_UNICOMM_CHILD_IPMODE(node_id)                                                           \
 	TI_UNICOMM_CHILD_IPMODE_UART(node_id)                                                      \
-	TI_UNICOMM_CHILD_IPMODE_I2C(node_id)							   \
+	TI_UNICOMM_CHILD_IPMODE_I2C(node_id)                                                       \
 	TI_UNICOMM_CHILD_IPMODE_SPI(node_id)
 
 #define TI_UNICOMM_INIT(idx)                                                                       \
@@ -96,11 +80,11 @@ static int ti_unicomm_init(const struct device *dev)
 		     "UNICOMM node should have one active child!");                                \
                                                                                                    \
 	static const struct ti_unicomm_config ti_unicomm_cfg_##idx = {                             \
-		.inst_base = (void *)DT_INST_REG_ADDR(idx),                                        \
-		.fixed_mode = COND_CODE_1(							   \
-				DT_INST_PROP(idx, unicomm_fixed_mode),			   \
-				(true),								   \
-				(false)) };  \
+		.inst_base = DT_INST_REG_ADDR(idx),                                                \
+		.fixed_mode = COND_CODE_1(                                                         \
+				DT_INST_PROP(idx, unicomm_fixed_mode),                             \
+				(true),                                                            \
+				(false)) };                                                        \
                                                                                                    \
 	static struct ti_unicomm_data ti_unicomm_data_##idx = {                                    \
 		.ip_mode = DT_INST_FOREACH_CHILD_STATUS_OKAY(idx, TI_UNICOMM_CHILD_IPMODE)};       \
@@ -108,4 +92,8 @@ static int ti_unicomm_init(const struct device *dev)
 	DEVICE_DT_INST_DEFINE(idx, &ti_unicomm_init, NULL, &ti_unicomm_data_##idx,                 \
 			      &ti_unicomm_cfg_##idx, PRE_KERNEL_1, 0, NULL);
 
-DT_INST_FOREACH_STATUS_OKAY(TI_UNICOMM_INIT)
+/* Parent nodes are enabled by default; only instantiate those with an enabled child. */
+#define TI_UNICOMM_INIT_IF_USED(idx)                                                               \
+	COND_CODE_0(DT_INST_CHILD_NUM_STATUS_OKAY(idx), (), (TI_UNICOMM_INIT(idx)))
+
+DT_INST_FOREACH_STATUS_OKAY(TI_UNICOMM_INIT_IF_USED)

@@ -34,7 +34,8 @@ LOG_MODULE_REGISTER(wisun_rcp_host_link, CONFIG_WISUN_RCP_HOST_LINK_LOG_LEVEL);
 /* SPI_HOLD_ON_CS: CS stays asserted after a transfer until spi_release_dt(), which lets
  * ops_read_block() read the header of a block and then the rest of it in one CS cycle.
  * Only a GPIO chip select is sure to do that: without cs-gpios every read clocks a whole
- * block in one transfer. */
+ * block in one transfer.
+ */
 #define TRX_CS_HOLD DT_SPI_DEV_HAS_CS_GPIOS(TRX_NODE)
 
 static const struct spi_dt_spec trx_spi =
@@ -48,7 +49,8 @@ static struct gpio_callback int_cb;
 static K_SEM_DEFINE(int_sem, 0, 1);
 /* Second semaphore for a thread that waits for INT inside an exchange (it holds the
  * bus). With one shared semaphore the link thread (higher priority) took the wake-up,
- * then blocked on the bus lock, and the exchange slept its full 10 ms poll period. */
+ * then blocked on the bus lock, and the exchange slept its full 10 ms poll period.
+ */
 static K_SEM_DEFINE(xchg_sem, 0, 1);
 static K_MUTEX_DEFINE(bus_lock);
 
@@ -248,7 +250,7 @@ static void link_thread_fn(void *a, void *b, void *c)
 	for (;;) {
 		if (!ops_int_asserted(NULL)) {
 			run = 0;
-			/* Level-triggered semantics: re-check periodically in case an edge was missed */
+			/* Level-triggered semantics: re-check in case an edge was missed */
 			(void)k_sem_take(&int_sem, K_MSEC(50));
 			continue;
 		}
@@ -261,7 +263,8 @@ static void link_thread_fn(void *a, void *b, void *c)
 			 * asserted for many blocks in a row (seen with a TRX that offered the
 			 * same block again and again). A loop without a pause here keeps this
 			 * thread running for good and every thread of lower priority (stack,
-			 * application, logging) stops. Give them the CPU before the next try. */
+			 * application, logging) stops. Give them the CPU before the next try.
+			 */
 			run = 0;
 			k_sleep(K_MSEC(1));
 		}
@@ -333,7 +336,7 @@ int trx_link_zephyr_init(trx_link_zephyr_rx_fn sink)
 			CONFIG_WISUN_RCP_HOST_LINK_THREAD_PRIO, 0, K_NO_WAIT);
 	k_thread_name_set(&link_thread, "wisun_trx_link");
 
-	/* The RCP refuses requests (INVALID_STATE) until its stack is up; retry RESET for a while */
+	/* The RCP refuses requests (INVALID_STATE) until its stack is up: retry RESET */
 	for (int i = 0; i < 50; i++) {
 		ret = trx_link_reset(&link);
 		if (ret == TRXLINK_STATUS_SUCCESS) {

@@ -6,11 +6,21 @@
 
 #include <zephyr/init.h>
 #include <driverlib/setup.h>
+#include <ti/drivers/Power.h>
+#include <ti/drivers/power/PowerWFF3.h>
+
+const PowerWFF3_Config PowerWFF3_config = {
+	.policyInitFxn = NULL,
+	.policyFxn = NULL,
+};
 
 static int ti_cc35xx_init(void)
 {
 	/* Perform necessary trim of the device. */
 	SetupTrimDevice();
+
+	/* Before any driver takes a Power dependency */
+	Power_init();
 
 	return 0;
 }

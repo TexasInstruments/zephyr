@@ -55,6 +55,8 @@ env:
     AdityaShankarTI
     PatrickJosephTI
     RoniTI-develop
+    LidorRubiTi
+    TarekDarTI
 
 jobs:
   # Find the PR first: the concurrency group of "check" is keyed on it, and the

@@ -197,7 +197,8 @@ static uint8_t nv_delete(NVINTF_itemID_t id)
 }
 
 /* Writes the item only if it is there (must_exist) or only if it is not. A failed look-up
- * is an error, not a missing item. */
+ * is an error, not a missing item.
+ */
 static uint8_t nv_write_if(NVINTF_itemID_t id, uint32_t len, void *buf, bool must_exist)
 {
 	ssize_t item_len;

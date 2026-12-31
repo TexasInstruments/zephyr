@@ -7,7 +7,7 @@ config WISUN_RCP_HOST_MT_MSG_SIZE
 	range 2061 65535
 	help
 	  Every MT frame to or from the RCP (header, payload and FCS) must fit.
-	  The size is set by received frames, not by CONFIG_WISUN_RCP_HOST_PHY_MTU:
+	  The size is set by received frames, not by the PHY MTU of the host:
 	  a neighbour (the border router) may send any 802.15.4g PSDU up to
 	  2047 bytes, and the RCP forwards it as DATA_IND = 8 fixed bytes +
 	  PSDU, framed as MT (5 header + 1 FCS): 6 + 8 + 2047 = 2061 bytes.

@@ -310,8 +310,8 @@ int MT_MSG_txrx(struct mt_msg *pMsg)
 
 	payload_len = pMsg->iobuf_idx - MT_PAYLOAD_OFS;
 	if (pMsg->expected_len >= 0 && pMsg->expected_len != payload_len) {
-		LOG_WRN("MT %s: expected len %d, written %d", pMsg->pLogPrefix ? pMsg->pLogPrefix : "",
-			pMsg->expected_len, payload_len);
+		LOG_WRN("MT %s: expected len %d, written %d",
+			pMsg->pLogPrefix ? pMsg->pLogPrefix : "", pMsg->expected_len, payload_len);
 	}
 
 	pMsg->iobuf[0] = MT_SOF;
@@ -458,7 +458,8 @@ void MT_MSG_rx_bytes(const uint8_t *data, size_t len)
 			rx_discard = false;
 			if ((MT_PAYLOAD_OFS + rx_len + MT_FCS_LEN) > MT_MSG_SIZE) {
 				mt_stats.rx_too_big++;
-				LOG_ERR("MT rx frame of %u bytes exceeds buffer %d", rx_len, MT_MSG_SIZE);
+				LOG_ERR("MT rx frame of %u bytes exceeds buffer %d", rx_len,
+					MT_MSG_SIZE);
 				rx_discard = true;
 			} else {
 				rx_msg = pool_get(MT_PAYLOAD_OFS + rx_len + MT_FCS_LEN);

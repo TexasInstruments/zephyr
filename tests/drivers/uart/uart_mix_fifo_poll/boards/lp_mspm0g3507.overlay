@@ -6,7 +6,7 @@
 
 #include <zephyr/dt-bindings/uart/mspm0_uart.h>
 
-/* TX (PB4) and RX (PB5) must be connected together for loopback */
+/* TX (PB4) and RX (PB7) must be connected together for loopback */
 
 dut: &uart1 {
 	pinctrl-0 = <&uart1_tx_pb4 &uart1_rx_pb7>;

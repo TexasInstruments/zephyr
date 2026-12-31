@@ -11,6 +11,6 @@
 
 #include "ti_gsc/soc_gsc.h"
 
-void msp_delay_peripheral_startup(void);
+#include "soc_peripheral_delay.h"
 
 #endif /* _AM13E_SOC_H */

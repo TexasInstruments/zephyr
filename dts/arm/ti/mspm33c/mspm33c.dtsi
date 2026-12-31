@@ -469,7 +469,6 @@
 			#size-cells = <1>;
 			interrupts = <27 0>;
 			unicomm-fixed-mode;
-			status = "disabled";
 
 			unicomm2_spi: unicomm2_spi@40660000 {
 				compatible = "ti,unicomm-spi";
@@ -489,15 +488,11 @@
 			interrupts = <25 0>;
 			#address-cells = <1>;
 			#size-cells = <1>;
-			status = "disabled";
 
 			unicomm1_0_uart: unicomm1_0_uart@40502000 {
 				reg = <0x40502000 DT_SIZE_K(8)>;
 				interrupts = <25 0>;
-				#address-cells = <1>;
-				#size-cells = <1>;
-				compatible = "ti,mspm0-uart";
-				is-unicomm-uart;
+				compatible = "ti,unicomm-uart";
 				clocks = <&ckm MSPM0_CLOCK_MCLK_DIV_4>;
 				status = "disabled";
 			};
@@ -520,15 +515,11 @@
 			interrupts = <26 0>;
 			#address-cells = <1>;
 			#size-cells = <1>;
-			status = "disabled";
 
 			unicomm1_1_uart: unicomm1_1_uart@40504000 {
 				reg = <0x40504000 DT_SIZE_K(8)>;
 				interrupts = <26 0>;
-				#address-cells = <1>;
-				#size-cells = <1>;
-				compatible = "ti,mspm0-uart";
-				is-unicomm-uart;
+				compatible = "ti,unicomm-uart";
 				clocks = <&ckm MSPM0_CLOCK_MCLK_DIV_4>;
 				status = "disabled";
 			};
@@ -552,15 +543,11 @@
 			interrupts = <30 0>;
 			#address-cells = <1>;
 			#size-cells = <1>;
-			status = "disabled";
 
 			unicomm12_uart: unicomm12_uart@40608000 {
 				reg = <0x40608000 DT_SIZE_K(8)>;
 				interrupts = <30 0>;
-				#address-cells = <1>;
-				#size-cells = <1>;
-				compatible = "ti,mspm0-uart";
-				is-unicomm-uart;
+				compatible = "ti,unicomm-uart";
 				clocks = <&ckm MSPM0_CLOCK_MCLK_DIV_2>;
 			};
 		};
@@ -571,15 +558,11 @@
 			interrupts = <31 0>;
 			#address-cells = <1>;
 			#size-cells = <1>;
-			status = "disabled";
 
 			unicomm13_0_uart: unicomm13_0_uart@4060a000 {
 				reg = <0x4060a000 DT_SIZE_K(8)>;
 				interrupts = <31 0>;
-				#address-cells = <1>;
-				#size-cells = <1>;
-				compatible = "ti,mspm0-uart";
-				is-unicomm-uart;
+				compatible = "ti,unicomm-uart";
 				clocks = <&ckm MSPM0_CLOCK_MCLK_DIV_2>;
 				clk-div = <1>;
 				status = "disabled";
@@ -614,15 +597,11 @@
 			interrupts = <32 0>;
 			#address-cells = <1>;
 			#size-cells = <1>;
-			status = "disabled";
 
 			unicomm13_1_uart: unicomm13_1_uart@40700000 {
 				reg = <0x40700000 DT_SIZE_K(8)>;
 				interrupts = <32 0>;
-				#address-cells = <1>;
-				#size-cells = <1>;
-				compatible = "ti,mspm0-uart";
-				is-unicomm-uart;
+				compatible = "ti,unicomm-uart";
 				clocks = <&ckm MSPM0_CLOCK_MCLK_DIV_2>;
 				clk-div = <1>;
 				status = "disabled";
@@ -657,15 +636,11 @@
 			interrupts = <50 0>;
 			#address-cells = <1>;
 			#size-cells = <1>;
-			status = "disabled";
 
 			unicomm13_2_uart: unicomm13_2_uart@40702000 {
 				reg = <0x40702000 DT_SIZE_K(8)>;
 				interrupts = <50 0>;
-				#address-cells = <1>;
-				#size-cells = <1>;
-				compatible = "ti,mspm0-uart";
-				is-unicomm-uart;
+				compatible = "ti,unicomm-uart";
 				clocks = <&ckm MSPM0_CLOCK_MCLK_DIV_2>;
 				clk-div = <1>;
 				status = "disabled";
@@ -700,15 +675,11 @@
 			interrupts = <51 0>;
 			#address-cells = <1>;
 			#size-cells = <1>;
-			status = "disabled";
 
 			unicomm13_3_uart: unicomm13_3_uart@40704000 {
 				reg = <0x40704000 DT_SIZE_K(8)>;
 				interrupts = <51 0>;
-				#address-cells = <1>;
-				#size-cells = <1>;
-				compatible = "ti,mspm0-uart";
-				is-unicomm-uart;
+				compatible = "ti,unicomm-uart";
 				clocks = <&ckm MSPM0_CLOCK_MCLK_DIV_2>;
 				clk-div = <1>;
 				status = "disabled";
@@ -721,15 +692,11 @@
 			interrupts = <52 0>;
 			#address-cells = <1>;
 			#size-cells = <1>;
-			status = "disabled";
 
 			unicomm14_uart: unicomm14_uart@40707000 {
 				reg = <0x40707000 DT_SIZE_K(8)>;
 				interrupts = <52 0>;
-				#address-cells = <1>;
-				#size-cells = <1>;
-				compatible = "ti,mspm0-uart";
-				is-unicomm-uart;
+				compatible = "ti,unicomm-uart";
 				clocks = <&ckm MSPM0_CLOCK_MCLK_DIV_2>;
 				clk-div = <1>;
 				status = "disabled";
@@ -754,7 +721,6 @@
 			unicomm-fixed-mode;
 			#address-cells = <1>;
 			#size-cells = <1>;
-			status = "disabled";
 
 			unicomm15_0_i2c: unicomm15_0_i2c@40625000 {
 				reg = <0x40625000 DT_SIZE_K(8)>, <0x40645000 DT_SIZE_K(8)>;
@@ -775,7 +741,6 @@
 			interrupts = <29 0>;
 			#address-cells = <1>;
 			#size-cells = <1>;
-			status = "disabled";
 
 			unicomm15_1_i2c: unicomm15_1_i2c@40627000 {
 				reg = <0x40627000 DT_SIZE_K(8)>, <0x40647000 DT_SIZE_K(8)>;
